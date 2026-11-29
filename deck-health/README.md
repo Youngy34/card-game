@@ -210,3 +210,40 @@ Predictions: `PREDICTIONS-sta.md`. Lazy bots `onlyP`, `onlyB`, `onlyG`: always a
 - **Bots:** Reader v Greedy (even base) 44.5%; Reader v Sound 59.2% ±8.8 (120 games).
 
 **Greedy is biased in uneven matchups.** It assumes the opponent plays every card in hand evenly, so it never expects a lean. The Greedy Grappler keeps throwing into the Striker's Strikes. Use Sound or Reader for matchups.
+
+## Banking + Super (29 Nov 2026) — `--keep --bank none|winner|both --super 0|2|3 [--supercap N] [--k 1] [--kmode health|threat]`
+
+Brief: `claude/deck-health banking and Super - sim brief (29 Nov).md`. Predictions (committed first): `PREDICTIONS-banking.md`. Decks `sta1_even18`, `sta1_grappler`, `sta1_striker` (the 25 Nov decks, every value +1). All runs `--noheal --token --keep`. Outputs in `results/banking/` (`run.sh` reruns the lot; `tune/` holds the bot-tuning and bank-rule probes).
+
+**Engine:** `--keep` = the loser discards the winner's +x from hand (not the played card; the rest off the deck); both played cards go back face up unless banked. Order: winner's Super, loser's discard, winner's bank, loser's bank. A bank is legal only if you can still draw up to 5.
+
+**Bots:** Charge enters the value as effective health (deck + k x Charge; `--kmode threat` counts it against the other player's health instead). Super: compare both outcomes (lethal exact). Bank: one-round lookahead, a small two-sided solve of the next clash averaged over 6 draws (health cost, Charge, hand types, cards the opponent sees). Modifiers: `+nobank`, `+alwaysbank`, `+nosuper`, `+alwayssuper`, `+nospend`, `+missbank`, `+leadbank`, `+kX`, `+kbX`, `+ksX`, `+threat`. Random banks/Supers half the time; Thumb banks to dig for a missing type and Supers on heavy wins or lethal.
+
+**Reference k = 1** (the brief's 0.25-0.6 never banks; k = 1 beat k = 0.4 by 60-40 with Reader). Arms: A0 none, A1 winner-only price 2, A2 both price 2, A3 both price 3, C2 both price 2 cap +2 (a cap of +3 can't bind: the biggest card is +3).
+
+| Even mirror | A0 | A1 | A2 | A3 |
+|---|---|---|---|---|
+| Length, Reader / Sound | 14.3 / 16.8 | 10.9 / 11.9 | 9.3 / 10.0 | 10.5 / 11.2 |
+| Banks per player per game (Reader) | 0 | 2.2 | 3.1 | 3.3 |
+| Supers a game; on heavy | - | 1.3; 87% | 1.6; 91% | 0.7; 87% (88% are kills) |
+| Bot decisions close / clear (good+bad), Reader | - | 59 / 24% | 62 / 24% | 65 / 25% |
+| Comebacks, Reader / Sound | 33 / 18% | 18 / 12% | 20 / 16% | 16 / 15% |
+| One clash 40%+ of the loser's losses | 0% | 3% | 19-21% | 13-16% |
+| Random / Thumb v Reader | 11 / 36% | 10 / 38% | 15 / 35% | 13 / 51% |
+| Random / Thumb v Sound | 29 / 38% | 28 / 43% | 28 / 47% | 23 / 54% |
+| Reading layer (greedyblind v greedy) | 26% | 31% | 36% | 31% |
+
+**Decision value (k = 1), the lazy player's win rate:**
+
+| | v Reader A1 | v Reader A2 | v Sound A1 | v Sound A2 |
+|---|---|---|---|---|
+| never bank | 35.8 | 39.0 | 51.7 | **62.0** |
+| always bank | 58.0 | 41.4 | 34.3 | 24.7 |
+| never Super | 35.8 | 42.5 | 48.7 | 56.3 |
+| always Super | 47.1 | 47.7 | 52.3 | 50.3 |
+
+- **Against Sound nothing beats never banking** (v `sound+nobank`: k 0.6 51%, k 0.8 47%, threat k 0.6 47%, threat k 1 30%, dig-only 50%, bank-when-ahead 45%).
+- **Against Reader, banking pays through the Super** (banks + Supers v never bank 56.5%; same banks, never Super 31.6%): Reader doesn't stop handing a Charged player heavy wins.
+- **k decides the bot's banking**: Reader banks 0.05 / 0.25 / 3.1 / 5.1 a game at k 0.4 / 0.75 / 1 / 1.25; close calls 4 / 17 / 62 / 23%.
+- Grappler v Striker (Grappler's win rate, both seats), Reader / Sound: A0 47.0 / 45.3, A1 50.7 / 50.7, A2 52.7 / 47.7, A3 49.0 / 48.7, C2 48.7 / 47.0. Fighter length A0 12.8 / 13.7, A2 8.5 / 8.5.
+- The keep rule changes the base game: hands missing a type 5% (v 20% before), heavy cards kept, 2.2-2.6 known cards in hand (v 1.1).

@@ -1,0 +1,20 @@
+reader mirror, 1000 games, deck sta1_even18, keep on, bank winner, super 2, k 0.4, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 14.4, median 14, p10 12, p90 17, min 8, max 22
+  seat 1 wins 52.0% (±3.1), draws 0.0%
+  token decides 6.5% of clashes (0.94 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 4.2 on average
+  plays by weight: +0 0.0%, +1 30.9%, +2 69.1%
+  plays by type: P 33.6%, B 33.3%, G 33.1%
+  P played while holding 2+ weights of it (4511): lightest 37.0%, heaviest 63.0%
+  B played while holding 2+ weights of it (4566): lightest 37.3%, heaviest 62.7%
+  G played while holding 2+ weights of it (4407): lightest 38.8%, heaviest 61.2%
+  hands missing a type at reveal 5.5%; opponent's known cards 2.24 a round on average
+  damage per decided clash 1.64; per decided game the loser lost 14.2 cards, the winner 9.5 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 31.7%
+  banks 0.04 per player per game; bank rate as winner 0.6% (14007), as loser 0.0% (0); when the kept hand would miss a type 0.2% (618), otherwise 0.6%; mean bank gap missing -3.0, not -4.8, winner -4.7, loser 0.0
+  Supers 0.00 a game (taken at 100.0% of 1 chances); on heavy cards 0.0%; by +x +1 100.0%; mean gap heavy 0.0, light 3.1
+  Supers that turned a survivable hit into a knock-out 0.0%; damage bought per banked card 0.01; Charge held at round 5/10/15 0.00 / 0.00 / 0.04; unspent at the end 0.04 a player (winner 0.07, loser 0.01)
+  biggest single-clash loss 2.00 on average, max 2; games where one clash was 40%+ of the loser's clash losses 0.0%
+  Mark's test — bank: clearGood 0.1%, leanGood 0.1%, close 6.4%, leanBad 23.3%, clearBad 70.1% (14007)
+  Mark's test — Super: clearGood 100.0%, leanGood 0.0%, close 0.0%, leanBad 0.0%, clearBad 0.0% (1)
+  Mark's test — all: clearGood 0.1%, leanGood 0.1%, close 6.4%, leanBad 23.3%, clearBad 70.0% (14008)

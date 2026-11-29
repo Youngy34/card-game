@@ -19,6 +19,14 @@ let spec = DECKS[deckName];
 const cfg = { heal: !args.includes('--noheal'), ex: args.includes('--ex'), guard1: args.includes('--guard1'), guardMirror: opt('--gmirror', 'bounce'), strike: args.includes('--strike'), strike2: args.includes('--strike2'), token: args.includes('--token') };
 if (cfg.strike2) { cfg.fasterWins = true; if (deckName === 'v0') { deckName = opt('--sdeck', 'strike2'); spec = DECKS[deckName]; } }
 if (cfg.strike && deckName === 'v0') { deckName = 'strike1'; spec = DECKS.strike1; }
+// Banking + Super (29 Nov): --keep (loser loses only +x; both cards go back) --bank none|winner|both
+// --super 0|2|3 (price) --supercap N (doubling adds at most N) --k 0.4 (bots' value of a Charge)
+if (args.includes('--keep')) cfg.keep = true;
+cfg.bank = opt('--bank', 'none');
+cfg.superPrice = +opt('--super', 0);
+if (opt('--supercap')) cfg.supercap = +opt('--supercap');
+cfg.k = +opt('--k', 0.4);
+if (opt('--kmode')) cfg.kmode = opt('--kmode'); // health (default) | threat
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));
 const cmd = pos[0] || 'mirror';
@@ -57,11 +65,23 @@ function vs(a, b, n, seed) {
       tp[side][e.picks[i].type]++; tp[side].n++;
     }
   const mix = (t) => ['P', 'B', 'G'].map((k) => (100 * t[k] / t.n).toFixed(0) + '%').join(' / ');
-  return { a, b, win: (w + d / 2) / tot, draws: d / tot, rounds: rounds / tot, n: tot, mixA: mix(tp[0]), mixB: mix(tp[1]) };
+  const ch = [{ banks: 0, supers: 0 }, { banks: 0, supers: 0 }];
+  for (const [gs, sideOfSeat0] of [[g0, 0], [g1, 1]])
+    for (const g of gs) for (const e of g.log) {
+      for (const d of e.decisions || []) if (d.kind === 'bank' && d.yes) ch[d.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].banks++;
+      if (e.superUsed) ch[e.superUsed.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].supers++;
+    }
+  const chs = cfg.keep && cfg.bank !== 'none' ? `; banks a game A ${(ch[0].banks / tot).toFixed(2)}, B ${(ch[1].banks / tot).toFixed(2)}; Supers A ${(ch[0].supers / tot).toFixed(2)}, B ${(ch[1].supers / tot).toFixed(2)}` : '';
+  return { chs, a, b, win: (w + d / 2) / tot, draws: d / tot, rounds: rounds / tot, n: tot, mixA: mix(tp[0]), mixB: mix(tp[1]) };
 }
 
 function mirrorStats(kind, n, seed) {
-  const games = run(kind, kind, n, seed);
+  let games;
+  if (FA || FB) {
+    const g0 = run(kind, kind, Math.ceil(n / 2), seed, 0), g1 = run(kind, kind, Math.floor(n / 2), seed + 7777, 1);
+    g0.forEach((g) => (g.sideA = 0)); g1.forEach((g) => (g.sideA = 1));
+    games = g0.concat(g1);
+  } else games = run(kind, kind, n, seed);
   const rounds = games.map((g) => g.rounds).sort((a, b) => a - b);
   const q = (p) => rounds[Math.floor(p * (rounds.length - 1))];
   let tokenUses = 0;
@@ -95,8 +115,8 @@ function mirrorStats(kind, n, seed) {
         }
       }
       if (e.healed) heals++;
-      if (e.res.w >= 0) { decidedClashes++; dmgSum += e.res.dmg[1 - e.res.w]; }
-      if (g.winner >= 0) { loserLost += e.res.dmg[1 - g.winner]; winnerLost += e.res.dmg[g.winner]; if (e.healed && e.res.w === g.winner) healsW++; }
+      if (e.res.w >= 0) { decidedClashes++; dmgSum += e.dmg ?? e.res.dmg[1 - e.res.w]; }
+      if (g.winner >= 0) { const dd = (i) => (e.dmg != null ? (e.res.w === 1 - i ? e.dmg : 0) : e.res.dmg[i]); loserLost += dd(1 - g.winner); winnerLost += dd(g.winner); if (e.healed && e.res.w === g.winner) healsW++; }
       for (let i = 0; i < 2; i++) {
         const c = e.picks[i];
         xPlays[c.x]++;
@@ -132,7 +152,7 @@ function mirrorStats(kind, n, seed) {
   const plays = xPlays.reduce((s, x) => s + x, 0);
   const mean = rounds.reduce((s, x) => s + x, 0) / n;
   const out = [];
-  out.push(`${kind} mirror, ${n} games, deck ${deckName}, heal ${cfg.heal ? 'on' : 'off'}, EX ${cfg.ex ? 'on' : 'off'}, guard1 ${cfg.guard1 ? 'on' : 'off'}, strike ${cfg.strike2 ? 'v2' : cfg.strike ? 'v1' : 'off'}, token ${cfg.token ? 'on' : 'off'}, seed ${seed}`);
+  out.push(`${kind} mirror, ${n} games, deck ${deckName}${FA ? ' fa ' + FA : ''}${FB ? ' fb ' + FB : ''}, keep ${cfg.keep ? 'on' : 'off'}, bank ${cfg.bank}, super ${cfg.superPrice}${cfg.supercap != null ? ' cap ' + cfg.supercap : ''}, k ${cfg.k}, heal ${cfg.heal ? 'on' : 'off'}, EX ${cfg.ex ? 'on' : 'off'}, guard1 ${cfg.guard1 ? 'on' : 'off'}, strike ${cfg.strike2 ? 'v2' : cfg.strike ? 'v1' : 'off'}, token ${cfg.token ? 'on' : 'off'}, seed ${seed}`);
   out.push(`  rounds: mean ${mean.toFixed(1)}, median ${q(0.5)}, p10 ${q(0.1)}, p90 ${q(0.9)}, min ${rounds[0]}, max ${rounds[n - 1]}${capped ? `, capped ${capped}` : ''}`);
   out.push(`  seat 1 wins ${pct(seat0 / n)} (±${ci(seat0 / n, n)}), draws ${pct(draws / n)}`);
   if (cfg.strike || cfg.strike2) {
@@ -154,6 +174,69 @@ function mirrorStats(kind, n, seed) {
   out.push(`  hands missing a type at reveal ${pct(missingHands / hands)}; opponent's known cards ${(knownSum / hands).toFixed(2)} a round on average`);
   out.push(`  damage per decided clash ${(dmgSum / decidedClashes).toFixed(2)}; per decided game the loser lost ${(loserLost / decided).toFixed(1)} cards, the winner ${(winnerLost / decided).toFixed(1)} (and healed ${(healsW / decided).toFixed(1)})`);
   out.push(`  comebacks (winner was 4+ cards behind at some point) ${pct(comebacks / decided)}`);
+  if (FA || FB) {
+    const aw = games.filter((g) => g.winner === g.sideA).length + games.filter((g) => g.winner === -1).length / 2;
+    out.push(`  side A (${FA || deckName}) wins ${pct(aw / n)} (±${ci(aw / n, n)}) over both seats`);
+  }
+  if (cfg.keep) out.push(chargeStats(games, () => true));
+  return out.join('\n');
+}
+
+// Banking / Super stats. mine(g, i): whether seat i's decisions count (the reference player's).
+function classify(gap) {
+  return gap >= 3 ? 'clearGood' : gap >= 1 ? 'leanGood' : gap > -1 ? 'close' : gap > -3 ? 'leanBad' : 'clearBad';
+}
+function chargeStats(games, mine) {
+  const n = games.length;
+  const cls = { bank: {}, super: {}, all: {} };
+  const add = (k, c) => { cls[k][c] = (cls[k][c] || 0) + 1; cls[k].n = (cls[k].n || 0) + 1; };
+  let banks = 0, opp = { W: 0, L: 0 }, did = { W: 0, L: 0 }, miss = [0, 0], missOpp = [0, 0];
+  let superKill = 0, supers = 0, superOpp = 0, superHeavy = 0, extra = 0, superLethal = 0, superByX = {};
+  const gapSum = { heavy: [0, 0], light: [0, 0] };
+  let unspent = 0, unspentW = 0, unspentL = 0, chAt = { 5: [0, 0], 10: [0, 0], 15: [0, 0] };
+  let bigSum = 0, bigMax = 0, swing40 = 0, rounds = 0, players = 0;
+  const bankGap = [0, 0, 0, 0], bg = { W: [0, 0], L: [0, 0] };
+  for (const g of games) {
+    rounds += g.rounds;
+    let big = 0;
+    const taken = [0, 0], biggest = [0, 0];
+    for (const e of g.log) {
+      if (e.res.w >= 0) {
+        const l = 1 - e.res.w, d = e.dmg ?? e.res.dmg[l];
+        taken[l] += d; biggest[l] = Math.max(biggest[l], d); big = Math.max(big, d);
+      }
+      if (e.superUsed) { supers++; extra += e.superUsed.extra; if (e.superUsed.lethal) superKill++; }
+      for (const r of [5, 10, 15]) if (e.round === r && e.charge) { chAt[r][0] += e.charge[0] + e.charge[1]; chAt[r][1] += 2; }
+      for (const d of e.decisions || []) {
+        if (d.kind === 'bank' && d.yes) banks++;
+        if (!mine(g, d.player)) continue;
+        if (d.kind === 'bank') {
+          opp[d.role]++; if (d.yes) did[d.role]++;
+          missOpp[d.missing ? 1 : 0]++; if (d.yes) miss[d.missing ? 1 : 0]++; if (d.gap != null) { bankGap[d.missing ? 1 : 0] += d.gap; bg[d.role][0] += d.gap; bg[d.role][1]++; }
+        } else {
+          superOpp++;
+          if (d.yes) { if (d.heavy) superHeavy++; superByX[d.x] = (superByX[d.x] || 0) + 1; }
+          if (d.gap != null) { const k = d.heavy ? 'heavy' : 'light'; gapSum[k][0] += d.gap; gapSum[k][1]++; }
+        }
+        if (d.gap != null) { const c = classify(d.gap); add(d.kind, c); add('all', c); }
+      }
+    }
+    bigSum += big; bigMax = Math.max(bigMax, big);
+    if (g.winner >= 0 && taken[1 - g.winner] > 0 && biggest[1 - g.winner] >= 0.4 * taken[1 - g.winner]) swing40++;
+    const p = g.g.players;
+    unspent += p[0].charge.length + p[1].charge.length; players += 2;
+    if (g.winner >= 0) { unspentW += p[g.winner].charge.length; unspentL += p[1 - g.winner].charge.length; }
+  }
+  const sh = (o) => (o && o.n ? ['clearGood', 'leanGood', 'close', 'leanBad', 'clearBad'].map((c) => `${c} ${pct((o[c] || 0) / o.n)}`).join(', ') + ` (${o.n})` : 'none');
+  const out = [];
+  out.push(`  banks ${(banks / players).toFixed(2)} per player per game; bank rate as winner ${pct(did.W / Math.max(1, opp.W))} (${opp.W}), as loser ${pct(did.L / Math.max(1, opp.L))} (${opp.L}); when the kept hand would miss a type ${pct(miss[1] / Math.max(1, missOpp[1]))} (${missOpp[1]}), otherwise ${pct(miss[0] / Math.max(1, missOpp[0]))}; mean bank gap missing ${(bankGap[1] / Math.max(1, missOpp[1])).toFixed(1)}, not ${(bankGap[0] / Math.max(1, missOpp[0])).toFixed(1)}, winner ${(bg.W[0] / Math.max(1, bg.W[1])).toFixed(1)}, loser ${(bg.L[0] / Math.max(1, bg.L[1])).toFixed(1)}`);
+  const sp = Object.values(superByX).reduce((a, b) => a + b, 0);
+  out.push(`  Supers ${(supers / n).toFixed(2)} a game (taken at ${pct(sp / Math.max(1, superOpp))} of ${superOpp} chances); on heavy cards ${pct(superHeavy / Math.max(1, sp))}; by +x ${Object.entries(superByX).map(([x, c]) => `+${x} ${pct(c / sp)}`).join(', ')}; mean gap heavy ${(gapSum.heavy[0] / Math.max(1, gapSum.heavy[1])).toFixed(1)}, light ${(gapSum.light[0] / Math.max(1, gapSum.light[1])).toFixed(1)}`);
+  out.push(`  Supers that turned a survivable hit into a knock-out ${pct(superKill / Math.max(1, supers))}; damage bought per banked card ${(extra / Math.max(1, banks)).toFixed(2)}; Charge held at round 5/10/15 ${[5, 10, 15].map((r) => (chAt[r][0] / Math.max(1, chAt[r][1])).toFixed(2)).join(' / ')}; unspent at the end ${(unspent / players).toFixed(2)} a player (winner ${(unspentW / n).toFixed(2)}, loser ${(unspentL / n).toFixed(2)})`);
+  out.push(`  biggest single-clash loss ${(bigSum / n).toFixed(2)} on average, max ${bigMax}; games where one clash was 40%+ of the loser's clash losses ${pct(swing40 / n)}`);
+  out.push(`  Mark's test — bank: ${sh(cls.bank)}`);
+  out.push(`  Mark's test — Super: ${sh(cls.super)}`);
+  out.push(`  Mark's test — all: ${sh(cls.all)}`);
   return out.join('\n');
 }
 
@@ -161,11 +244,11 @@ if (cmd === 'mirror') {
   console.log(mirrorStats(opt('--bot', 'sound'), N, SEED));
 } else if (cmd === 'vs') {
   const r = vs(pos[1], pos[2], N, SEED);
-  console.log(`${r.a}${FA ? ' (' + FA + ')' : ''} v ${r.b}${FB ? ' (' + FB + ')' : ''}: ${r.a} wins ${pct(r.win)} (±${ci(r.win, r.n)}), draws ${pct(r.draws)}, rounds ${r.rounds.toFixed(1)}, ${r.n} games; plays Strike/Throw/Armour — A ${r.mixA}, B ${r.mixB}`);
+  console.log(`${r.a}${FA ? ' (' + FA + ')' : ''} v ${r.b}${FB ? ' (' + FB + ')' : ''}: ${r.a} wins ${pct(r.win)} (±${ci(r.win, r.n)}), draws ${pct(r.draws)}, rounds ${r.rounds.toFixed(1)}, ${r.n} games; plays Strike/Throw/Armour — A ${r.mixA}, B ${r.mixB}${r.chs}`);
 } else if (cmd === 'ladder') {
   const bots = (opt('--bots', 'random,thumb,half,blind,heavy,light')).split(',');
   for (const b of bots) {
     const r = vs(b, REF, N, SEED);
-    console.log(`${b.padEnd(11)} v ${REF}: ${pct(r.win)} (±${ci(r.win, r.n)}), draws ${pct(r.draws)}, rounds ${r.rounds.toFixed(1)}, ${r.n} games`);
+    console.log(`${b.padEnd(11)} v ${REF}: ${pct(r.win)} (±${ci(r.win, r.n)}), draws ${pct(r.draws)}, rounds ${r.rounds.toFixed(1)}, ${r.n} games${r.chs}`);
   }
 }

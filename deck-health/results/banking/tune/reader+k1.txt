@@ -1,0 +1,1 @@
+reader+k1 v reader+nobank: reader+k1 wins 56.5% (±3.1), draws 0.0%, rounds 11.5, 1000 games; plays Strike/Throw/Armour — A 34% / 34% / 32%, B 34% / 34% / 33%; banks a game A 3.83, B 0.00; Supers A 1.20, B 0.00

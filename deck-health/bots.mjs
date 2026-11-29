@@ -38,8 +38,50 @@ export function winChance(me, op) {
   return W[Math.min(MAXH, me)][Math.min(MAXH, op)];
 }
 
+// Bilinear win chance for fractional (effective) health.
+export function winChanceF(me, op) {
+  me = Math.max(0, Math.min(MAXH, me)); op = Math.max(0, Math.min(MAXH, op));
+  const a = Math.floor(me), b = Math.floor(op), fa = me - a, fb = op - b;
+  const a1 = Math.min(MAXH, a + 1), b1 = Math.min(MAXH, b + 1);
+  return (1 - fa) * (1 - fb) * W[a][b] + fa * (1 - fb) * W[a1][b] + (1 - fa) * fb * W[a][b1] + fa * fb * W[a1][b1];
+}
+// Charge-aware state value (−1..1): effective health = deck + k × Charge (unspent Charge is worth k a
+// card while the game goes on; a dead player is −1 whatever their Charge).
+// ev: { k (my Charge), kOp (theirs), mySuper (I can Super), opSuper }.
+export function evOf(v, opts = {}, purpose = 'play') {
+  const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
+  return { k: opts.noSuper ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health' };
+}
+function stateValue(myDeck, opDeck, myCh, opCh, ev) {
+  if (myDeck < 0) return -1;
+  if (opDeck < 0) return 1;
+  // 'threat': Charge is a threat to the other player's health (it can't keep you alive).
+  if (ev.mode === 'threat') return 2 * winChanceF(myDeck - ev.kOp * opCh, opDeck - ev.k * myCh) - 1;
+  return 2 * winChanceF(myDeck + ev.k * myCh, opDeck + ev.kOp * opCh) - 1;
+}
+// Value after a keep-model clash won by side w (0 = me) with +x; the winner Supers if it's worth it.
+function keepValue(st, w, x, cfg, ev) {
+  const price = cfg.superPrice || 0;
+  const add = Math.min(x, cfg.supercap ?? Infinity);
+  if (w === 0) {
+    const no = x > st.opDeck ? 1 : stateValue(st.myDeck, st.opDeck - x, st.myCh, st.opCh, ev);
+    if (!price || !ev.mySuper || st.myCh < price) return no;
+    const yes = x + add > st.opDeck ? 1 : stateValue(st.myDeck, st.opDeck - x - add, st.myCh - price, st.opCh, ev);
+    return Math.max(no, yes);
+  }
+  const no = x > st.myDeck ? -1 : stateValue(st.myDeck - x, st.opDeck, st.myCh, st.opCh, ev);
+  if (!price || !ev.opSuper || st.opCh < price) return no;
+  const yes = x + add > st.myDeck ? -1 : stateValue(st.myDeck - x - add, st.opDeck, st.myCh, st.opCh - price, ev);
+  return Math.min(no, yes);
+}
+
 // Value (−1..1) for me of a clash between my card a and their card b.
-function outcomeValue(v, a, b, cfg) {
+function outcomeValue(v, a, b, cfg, ev) {
+  if (cfg && cfg.keep) {
+    const r = clash(a, b, 0, 0, cfg, v.myToken ? 0 : 1);
+    const st = { myDeck: v.myDeck, opDeck: v.opDeck, myCh: v.myCharge || 0, opCh: v.opCharge || 0 };
+    return keepValue(st, r.w, r.w === 0 ? (a.x ?? a.cards[0].x) : (b.x ?? b.cards[0].x), cfg, ev || evOf(v));
+  }
   const r = clash(a, b, v.myDiscard.length, v.opDiscard.length, cfg, v.myToken ? 0 : 1);
   const meDead = r.dmg[0] > v.myDeck;
   const opDead = r.dmg[1] > v.opDeck;
@@ -60,7 +102,7 @@ function pickWeighted(items, weights, R) {
 
 // Sample the opponent's possible hands.
 function sampleHands(v, R, S, blind) {
-  const gone = new Set(v.opDiscard.map((c) => c.id));
+  const gone = new Set([...v.opDiscard, ...(v.opChargeCards || [])].map((c) => c.id));
   if (blind === 'cheat') return { hands: Array.from({ length: S }, () => v._opHand), pool: v._opHand };
   const known = blind ? [] : v.opKnown;
   for (const c of known) gone.add(c.id);
@@ -138,7 +180,7 @@ export function soundStrategy(v, R, opts = {}) {
 // mix collapses to one distribution over their cards each iteration (cheap).
 function sampleMine(v, R, S) {
   const known = v.hand.filter((c) => v.myKnown.has(c.id));
-  const gone = new Set(v.myDiscard.map((c) => c.id));
+  const gone = new Set([...v.myDiscard, ...(v.myChargeCards || [])].map((c) => c.id));
   for (const c of known) gone.add(c.id);
   const pool = (v.myDecklist || v.decklist).filter((c) => !gone.has(c.id));
   const out = [v.hand];
@@ -163,7 +205,8 @@ export function sound2Strategy(v, R, opts = {}) {
     return { mv, H: hs.map((h) => h.map((x) => m.get(x.id))) };
   };
   const A = idx(mine), B = idx(theirs);
-  const pay = A.mv.map((a) => B.mv.map((b) => outcomeValue(v, a, b, cfg)));
+  const ev = evOf(v, opts);
+  const pay = A.mv.map((a) => B.mv.map((b) => outcomeValue(v, a, b, cfg, ev)));
   const rA = A.H.map((h) => new Float64Array(h.length));
   const rB = B.H.map((h) => new Float64Array(h.length));
   const avg0 = new Float64Array(A.H[0].length);
@@ -188,8 +231,9 @@ export function sound2Strategy(v, R, opts = {}) {
 
 // Greedy over moves: the move with the best average value, assuming the opponent plays a single card
 // evenly, or (with EX on) an EX pair a share e of the time.
-export function greedyMove(v, R, { blind = false, allow = 'all', e = 0.15, reader = false } = {}) {
+export function greedyMove(v, R, { blind = false, allow = 'all', e = 0.15, reader = false, ...rest } = {}) {
   const cfg = v.cfg;
+  const ev = evOf(v, rest);
   const { hands } = sampleHands(v, R, 40, blind);
   let mine = movesOf(v.hand, cfg);
   if (allow === 'single') mine = mine.filter((m) => !m.ex);
@@ -212,7 +256,7 @@ export function greedyMove(v, R, { blind = false, allow = 'all', e = 0.15, reade
   let best = null, bv = -Infinity;
   for (const a of mine) {
     let u = 0;
-    for (const tm of theirMoves) for (const [b, w] of tm) u += w * outcomeValue(v, a, b, cfg);
+    for (const tm of theirMoves) for (const [b, w] of tm) u += w * outcomeValue(v, a, b, cfg, ev);
     if (u > bv) { bv = u; best = a; }
   }
   return best;
@@ -233,11 +277,11 @@ function handScore(h) {
   const sr = h.reduce((s, c) => s + c.rank, 0);
   return 10 * types + 3 * kinds + 0.5 * sx - 0.01 * sr;
 }
-export function soundDiscard(v, n) {
+export function soundDiscard(v, n, R, back) {
   let best = null, bestS = -Infinity;
   for (const d of combos(v.hand, n)) {
     const ids = new Set(d.map((c) => c.id));
-    const s = handScore(v.hand.filter((c) => !ids.has(c.id)));
+    const s = handScore([...v.hand.filter((c) => !ids.has(c.id)), ...(back ? [back] : [])]);
     if (s > bestS) { bestS = s; best = d; }
   }
   return best;
@@ -262,8 +306,8 @@ function randomDiscard(v, n, R) {
 const rnd = (arr, R) => arr[Math.floor(R() * arr.length)];
 
 // ---- bots ----------------------------------------------------------------------------------
-export function makeBot(kind, opts = {}) {
-  const sensible = { discard: (v, n) => soundDiscard(v, n), heal: (v) => soundHeal(v), keep: (v, m) => soundKeep(v, m) };
+function makeBase(kind, opts = {}) {
+  const sensible = { discard: (v, n, R, back) => soundDiscard(v, n, R, back), heal: (v) => soundHeal(v), keep: (v, m) => soundKeep(v, m) };
   switch (kind) {
     case 'sound1': {
       return {
@@ -299,9 +343,9 @@ export function makeBot(kind, opts = {}) {
       };
     case 'greedy':
     case 'greedyblind':
-      return { kind, ...sensible, choose: (v, R) => greedyMove(v, R, { blind: kind === 'greedyblind' }) };
+      return { kind, ...sensible, choose: (v, R) => greedyMove(v, R, { ...opts, blind: kind === 'greedyblind' }) };
     case 'reader': // Greedy that reads the opponent's habits (type frequencies revealed this game)
-      return { kind, ...sensible, choose: (v, R) => greedyMove(v, R, { reader: true }) };
+      return { kind, ...sensible, choose: (v, R) => greedyMove(v, R, { ...opts, reader: true }) };
     case 'noex': // Greedy that never plays an EX pair
       return { kind, ...sensible, choose: (v, R) => greedyMove(v, R, { allow: 'single' }) };
     case 'alwaysex': // Greedy that always plays an EX pair when it holds one
@@ -363,4 +407,137 @@ export function makeBot(kind, opts = {}) {
     default:
       throw new Error('unknown bot ' + kind);
   }
+}
+
+// ---- banking + Super decisions (29 Nov) ---------------------------------------------------------
+// A small two-sided solve of the next clash (the sound2 method, fewer samples) for a given next-round
+// state, returning my equilibrium value (−1..1). Used to value a bank: it counts the health cost
+// (deck one lower), the Charge (k), hand quality (types held) and information (cards the opponent sees).
+function solveValue(o, R) {
+  const { mine, mineKnown, minePool, theirKnown, theirPool, theirSize, st, cfg, ev, myToken } = o;
+  const S = o.S || 8, T = o.T || 40;
+  const sample = (known, pool, size) => {
+    const p = pool.slice(), h = known.slice();
+    while (h.length < size && p.length) { const j = Math.floor(R() * p.length); h.push(p[j]); p[j] = p[p.length - 1]; p.pop(); }
+    return h;
+  };
+  const mineH = [mine];
+  for (let s = 1; s < S; s++) mineH.push(sample(mineKnown, minePool, mine.length));
+  const theirH = [];
+  for (let s = 0; s < S; s++) theirH.push(sample(theirKnown, theirPool, theirSize));
+  const idx = (hs) => { const m = new Map(), mv = []; for (const h of hs) for (const c of h) if (!m.has(c.id)) { m.set(c.id, mv.length); mv.push(c); } return { mv, H: hs.map((h) => h.map((c) => m.get(c.id))) }; };
+  const A = idx(mineH), B = idx(theirH);
+  const tok = myToken ? 0 : 1;
+  const pay = A.mv.map((a) => B.mv.map((b) => { const r = clash(a, b, 0, 0, cfg, tok); return keepValue(st, r.w, r.w === 0 ? a.x : b.x, cfg, ev); }));
+  // Regret matching with preallocated arrays (hot path).
+  const nA = A.mv.length, nB = B.mv.length, SA = A.H.length, SB = B.H.length;
+  const rA = A.H.map((h) => new Float64Array(h.length)), rB = B.H.map((h) => new Float64Array(h.length));
+  const sA = A.H.map((h) => new Float64Array(h.length)), sB = B.H.map((h) => new Float64Array(h.length));
+  const avgB = new Float64Array(nB), avg0 = new Float64Array(A.H[0].length);
+  const P = new Float64Array(nA), Q = new Float64Array(nB), uA = new Float64Array(nA), uB = new Float64Array(nB);
+  const norm = (r, out) => { let z = 0; for (let i = 0; i < r.length; i++) z += r[i]; for (let i = 0; i < r.length; i++) out[i] = z > 0 ? r[i] / z : 1 / r.length; };
+  for (let t = 1; t <= T; t++) {
+    P.fill(0); Q.fill(0);
+    for (let s = 0; s < SA; s++) { norm(rA[s], sA[s]); const h = A.H[s]; for (let i = 0; i < h.length; i++) P[h[i]] += sA[s][i] / SA; }
+    for (let s = 0; s < SB; s++) { norm(rB[s], sB[s]); const h = B.H[s]; for (let j = 0; j < h.length; j++) Q[h[j]] += sB[s][j] / SB; }
+    for (let a = 0; a < nA; a++) { let u = 0; const row = pay[a]; for (let b = 0; b < nB; b++) u += Q[b] * row[b]; uA[a] = u; }
+    for (let b = 0; b < nB; b++) { let u = 0; for (let a = 0; a < nA; a++) u -= P[a] * pay[a][b]; uB[b] = u; }
+    for (let s = 0; s < SA; s++) { const h = A.H[s], g = sA[s], r = rA[s]; let base = 0; for (let i = 0; i < h.length; i++) base += g[i] * uA[h[i]]; for (let i = 0; i < h.length; i++) r[i] = Math.max(0, r[i] + uA[h[i]] - base); }
+    for (let s = 0; s < SB; s++) { const h = B.H[s], g = sB[s], r = rB[s]; let base = 0; for (let j = 0; j < h.length; j++) base += g[j] * uB[h[j]]; for (let j = 0; j < h.length; j++) r[j] = Math.max(0, r[j] + uB[h[j]] - base); }
+    for (let i = 0; i < avg0.length; i++) avg0[i] += t * sA[0][i];
+    for (let b = 0; b < nB; b++) avgB[b] += t * Q[b];
+  }
+  const z0 = avg0.reduce((s, x) => s + x, 0), zB = avgB.reduce((s, x) => s + x, 0);
+  let val = 0;
+  A.H[0].forEach((ai, i) => { let u = 0; for (let b = 0; b < nB; b++) if (avgB[b]) u += (avgB[b] / zB) * pay[ai][b]; val += (avg0[i] / z0) * u; });
+  return val;
+}
+
+// Bank or keep my played card? Value both with a one-round lookahead, averaged over D draws (the same
+// draws for both options). Returns { yes, gap } with gap in win-chance points (positive: banking better).
+export function bankValue(v, ctx, R, opts = {}) {
+  const cfg = v.cfg, ev = evOf(v, opts, 'bank'), hs = cfg.hand || 5, D = opts.D || 6;
+  const c = ctx.card, H = v.hand;
+  const ids = (a) => new Set(a.map((x) => x.id));
+  const goneMine = ids([...v.myDiscard, ...v.myChargeCards, ...H, c]);
+  const deckPool = v.myDecklist.filter((x) => !goneMine.has(x.id));
+  const opKeeps = !(ctx.role === 'L' && ctx.otherBanked);
+  const theirKnown = [...v.opKnown, ...(opKeeps ? [ctx.opCard] : [])];
+  const opHeld = v.opHandSize + (opKeeps ? 1 : 0);
+  const opDeckNext = v.opDeck - (hs - opHeld);
+  const goneOp = ids([...v.opDiscard, ...v.opChargeCards, ...theirKnown]);
+  const theirPool = v.opDecklist.filter((x) => !goneOp.has(x.id));
+  const knownH = H.filter((x) => v.myKnown.has(x.id));
+  const opts2 = (held, known, ch, deckNext) => {
+    const gk = ids([...v.myDiscard, ...v.myChargeCards, ...known, ...(ch > v.myCharge ? [c] : [])]);
+    return { mineKnown: known, minePool: v.myDecklist.filter((x) => !gk.has(x.id)), theirKnown, theirPool, theirSize: hs,
+      st: { myDeck: deckNext, opDeck: opDeckNext, myCh: ch, opCh: v.opCharge }, cfg, ev, myToken: v.myToken };
+  };
+  const needK = hs - H.length - 1, needB = hs - H.length;
+  const oK = opts2([...H, c], [...knownH, c], v.myCharge, v.myDeck - needK);
+  const oB = opts2(H, knownH, v.myCharge + 1, v.myDeck - needB);
+  let vk = 0, vb = 0;
+  for (let d = 0; d < D; d++) {
+    const perm = shuffleCopy(deckPool, R);
+    vk += needK > perm.length ? -1 : solveValue({ ...oK, mine: [...H, c, ...perm.slice(0, needK)] }, R);
+    vb += needB > perm.length ? -1 : solveValue({ ...oB, mine: [...H, ...perm.slice(0, needB)] }, R);
+  }
+  const gap = ((vb - vk) / D / 2) * 100;
+  return { yes: gap > 0, gap };
+}
+function shuffleCopy(a, R) {
+  const b = a.slice();
+  for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+  return b;
+}
+
+// Super or not? Compare the two outcomes directly (lethal exact, Charge valued at k).
+export function superValue(v, ctx, opts = {}) {
+  const ev = evOf(v, opts);
+  const no = ctx.dmgNo > v.opDeck ? 1 : stateValue(v.myDeck, v.opDeck - ctx.dmgNo, v.myCharge, v.opCharge, ev);
+  const yes = ctx.dmgYes > v.opDeck ? 1 : stateValue(v.myDeck, v.opDeck - ctx.dmgYes, v.myCharge - ctx.price, v.opCharge, ev);
+  const gap = ((yes - no) / 2) * 100;
+  return { yes: gap > 0, gap };
+}
+
+// Bots: base kind plus optional modifiers, e.g. 'reader+nobank', 'sound+alwayssuper'.
+//   nobank / alwaysbank (whenever legal) / nosuper (never Supers; values its own Charge at 0) / alwayssuper.
+// random: banks and Supers half the time. thumb: banks when its hand would miss a type and the card isn't
+// its only one of that type (deck 6+); Supers on a heavy win or lethal. Every other bot decides by value.
+export function makeBot(kind, opts = {}) {
+  const [base, ...mods] = kind.split('+');
+  const o = { ...opts };
+  if (mods.includes('nosuper')) o.noSuper = true;
+  for (const m of mods) if (/^k[\d.]+$/.test(m)) o.k = +m.slice(1); // e.g. 'reader+k1' values its Charge at 1
+  for (const m of mods) if (/^kb[\d.]+$/.test(m)) o.kb = +m.slice(2); // Charge value when deciding a bank
+  for (const m of mods) if (/^ks[\d.]+$/.test(m)) o.ks = +m.slice(2); // Charge value when playing and Supering
+  if (mods.includes('missbank')) o.missBank = true;
+  if (mods.includes('threat')) o.kmode = 'threat';
+  const bot = makeBase(base, o);
+  bot.kind = kind;
+  if (base === 'random') {
+    bot.bankDecide = (v, ctx, R) => R() < 0.5;
+    bot.superDecide = (v, ctx, R) => R() < 0.5;
+  } else if (base === 'thumb') {
+    bot.bankDecide = (v, ctx) => {
+      const kept = [...v.hand, ctx.card];
+      const miss = TYPES.some((t) => !kept.some((h) => h.type === t));
+      return miss && v.hand.some((h) => h.type === ctx.card.type) && v.myDeck >= 6;
+    };
+    bot.superDecide = (v, ctx) => ctx.card.rank >= 5 || ctx.dmgYes > v.opDeck;
+  } else {
+    bot.bankDecide = (v, ctx, R) => bankValue(v, ctx, R, o);
+    bot.superDecide = (v, ctx) => superValue(v, ctx, o);
+  }
+  if (mods.includes('missbank')) bot.bankDecide = (v, ctx) => {
+    const kept = [...v.hand, ctx.card];
+    return TYPES.some((t) => !kept.some((h) => h.type === t)) && v.hand.some((h) => h.type === ctx.card.type);
+  };
+  // leadbank: bank only with spare health (deck 6+ and at least 3 ahead), and not your only card of a type.
+  if (mods.includes('leadbank')) bot.bankDecide = (v, ctx) => v.myDeck >= 6 && v.myDeck - v.opDeck >= 3 && v.hand.some((h) => h.type === ctx.card.type);
+  if (mods.includes('nobank')) bot.bankDecide = () => false;
+  if (mods.includes('alwaysbank')) bot.bankDecide = () => true;
+  if (mods.includes('nosuper') || mods.includes('nospend')) bot.superDecide = () => false; // nospend: banks by value but never Supers
+  if (mods.includes('alwayssuper')) bot.superDecide = () => true;
+  return bot;
 }

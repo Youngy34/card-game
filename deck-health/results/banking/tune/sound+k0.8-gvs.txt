@@ -1,0 +1,1 @@
+sound+k0.8 (sta1_grappler) v sound+nobank (sta1_striker): sound+k0.8 wins 51.7% (±5.7), draws 0.0%, rounds 13.3, 300 games; plays Strike/Throw/Armour — A 30% / 28% / 43%, B 37% / 36% / 27%; banks a game A 0.62, B 0.00; Supers A 0.20, B 0.00

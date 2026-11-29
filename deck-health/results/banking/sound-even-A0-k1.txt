@@ -1,0 +1,20 @@
+sound mirror, 300 games, deck sta1_even18, keep on, bank none, super 0, k 1, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 16.8, median 17, p10 14, p90 19, min 10, max 22
+  seat 1 wins 51.0% (±5.7), draws 0.0%
+  token decides 6.8% of clashes (1.14 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 4.3 on average
+  plays by weight: +0 0.0%, +1 51.6%, +2 48.4%
+  plays by type: P 33.4%, B 33.6%, G 32.9%
+  P played while holding 2+ weights of it (1921): lightest 64.7%, heaviest 35.3%
+  B played while holding 2+ weights of it (2007): lightest 64.8%, heaviest 35.2%
+  G played while holding 2+ weights of it (1925): lightest 62.5%, heaviest 37.5%
+  hands missing a type at reveal 5.1%; opponent's known cards 2.64 a round on average
+  damage per decided clash 1.41; per decided game the loser lost 14.3 cards, the winner 9.3 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 17.7%
+  banks 0.00 per player per game; bank rate as winner 0.0% (0), as loser 0.0% (0); when the kept hand would miss a type 0.0% (0), otherwise 0.0%; mean bank gap missing 0.0, not 0.0, winner 0.0, loser 0.0
+  Supers 0.00 a game (taken at 0.0% of 0 chances); on heavy cards 0.0%; by +x ; mean gap heavy 0.0, light 0.0
+  Supers that turned a survivable hit into a knock-out 0.0%; damage bought per banked card 0.00; Charge held at round 5/10/15 0.00 / 0.00 / 0.00; unspent at the end 0.00 a player (winner 0.00, loser 0.00)
+  biggest single-clash loss 2.00 on average, max 2; games where one clash was 40%+ of the loser's clash losses 0.0%
+  Mark's test — bank: none
+  Mark's test — Super: none
+  Mark's test — all: none

@@ -1,0 +1,21 @@
+sound mirror, 300 games, deck sta1_even18 fa sta1_grappler fb sta1_striker, keep on, bank winner, super 2, k 1, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 9.9, median 10, p10 7, p90 12, min 6, max 16
+  seat 1 wins 46.0% (±5.6), draws 0.0%
+  token decides 5.7% of clashes (0.56 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 3.7 on average
+  plays by weight: +0 NaN%, +1 NaN%, +2 NaN%
+  plays by type: P NaN%, B NaN%, G NaN%
+  P played while holding 2+ weights of it (1205): lightest 63.4%, heaviest 36.6%
+  B played while holding 2+ weights of it (1035): lightest 58.1%, heaviest 41.9%
+  G played while holding 2+ weights of it (1064): lightest 49.8%, heaviest 50.2%
+  hands missing a type at reveal 13.5%; opponent's known cards 1.53 a round on average
+  damage per decided clash 1.95; per decided game the loser lost 13.0 cards, the winner 6.3 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 14.3%
+  side A (sta1_grappler) wins 50.7% (±5.7) over both seats
+  banks 2.08 per player per game; bank rate as winner 43.9% (2843), as loser 0.0% (0); when the kept hand would miss a type 54.5% (376), otherwise 42.3%; mean bank gap missing -1.1, not -1.9, winner -1.8, loser 0.0
+  Supers 1.20 a game (taken at 52.2% of 691 chances); on heavy cards 68.7%; by +x +1 5.0%, +2 81.4%, +3 13.6%; mean gap heavy 5.0, light -1.9
+  Supers that turned a survivable hit into a knock-out 22.7%; damage bought per banked card 0.60; Charge held at round 5/10/15 0.98 / 1.01 / 0.80; unspent at the end 0.88 a player (winner 0.70, loser 1.05)
+  biggest single-clash loss 4.21 on average, max 6; games where one clash was 40%+ of the loser's clash losses 15.3%
+  Mark's test — bank: clearGood 2.1%, leanGood 10.4%, close 68.7%, leanBad 8.6%, clearBad 10.2% (2843)
+  Mark's test — Super: clearGood 26.3%, leanGood 20.8%, close 15.5%, leanBad 4.3%, clearBad 33.0% (691)
+  Mark's test — all: clearGood 6.8%, leanGood 12.5%, close 58.3%, leanBad 7.8%, clearBad 14.7% (3534)

@@ -1,0 +1,1 @@
+sound+nosuper v sound: sound+nosuper wins 48.7% (±5.7), draws 0.0%, rounds 13.9, 300 games; plays Strike/Throw/Armour — A 33% / 34% / 33%, B 33% / 33% / 34%; banks a game A 0.08, B 2.65; Supers A 0.00, B 0.84

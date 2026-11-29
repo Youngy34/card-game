@@ -1,0 +1,21 @@
+sound mirror, 300 games, deck sta1_even18 fa sta1_grappler fb sta1_striker, keep on, bank both, super 2, k 1, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 8.5, median 8, p10 6, p90 11, min 4, max 15
+  seat 1 wins 47.7% (±5.7), draws 0.0%
+  token decides 5.7% of clashes (0.49 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 3.3 on average
+  plays by weight: +0 NaN%, +1 NaN%, +2 NaN%
+  plays by type: P NaN%, B NaN%, G NaN%
+  P played while holding 2+ weights of it (976): lightest 65.8%, heaviest 34.2%
+  B played while holding 2+ weights of it (915): lightest 57.9%, heaviest 42.1%
+  G played while holding 2+ weights of it (887): lightest 50.4%, heaviest 49.6%
+  hands missing a type at reveal 17.4%; opponent's known cards 1.10 a round on average
+  damage per decided clash 2.05; per decided game the loser lost 11.9 cards, the winner 5.6 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 21.7%
+  side A (sta1_grappler) wins 47.7% (±5.7) over both seats
+  banks 2.98 per player per game; bank rate as winner 41.0% (2472), as loser 35.8% (2163); when the kept hand would miss a type 42.1% (1108), otherwise 37.5%; mean bank gap missing -1.5, not -2.1, winner -2.4, loser -1.5
+  Supers 1.57 a game (taken at 44.6% of 1059 chances); on heavy cards 67.4%; by +x +1 4.4%, +2 76.1%, +3 19.5%; mean gap heavy 6.3, light -2.1
+  Supers that turned a survivable hit into a knock-out 26.7%; damage bought per banked card 0.57; Charge held at round 5/10/15 1.66 / 1.50 / 0.50; unspent at the end 1.41 a player (winner 0.84, loser 1.98)
+  biggest single-clash loss 4.51 on average, max 6; games where one clash was 40%+ of the loser's clash losses 30.3%
+  Mark's test — bank: clearGood 2.4%, leanGood 6.8%, close 66.0%, leanBad 11.3%, clearBad 13.5% (4635)
+  Mark's test — Super: clearGood 23.0%, leanGood 14.9%, close 17.2%, leanBad 5.6%, clearBad 39.3% (1059)
+  Mark's test — all: clearGood 6.2%, leanGood 8.3%, close 56.9%, leanBad 10.3%, clearBad 18.3% (5694)

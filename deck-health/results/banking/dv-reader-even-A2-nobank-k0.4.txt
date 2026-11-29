@@ -1,0 +1,1 @@
+reader+nobank v reader: reader+nobank wins 49.8% (±3.1), draws 0.0%, rounds 14.2, 1000 games; plays Strike/Throw/Armour — A 33% / 34% / 34%, B 34% / 33% / 33%; banks a game A 0.00, B 0.05; Supers A 0.00, B 0.00

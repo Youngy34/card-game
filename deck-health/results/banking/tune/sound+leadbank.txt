@@ -1,0 +1,1 @@
+sound+leadbank v sound+nobank: sound+leadbank wins 44.7% (±5.6), draws 0.0%, rounds 16.1, 300 games; plays Strike/Throw/Armour — A 34% / 33% / 33%, B 34% / 33% / 33%; banks a game A 0.90, B 0.00; Supers A 0.29, B 0.00

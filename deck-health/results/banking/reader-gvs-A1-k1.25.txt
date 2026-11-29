@@ -1,0 +1,21 @@
+reader mirror, 1000 games, deck sta1_even18 fa sta1_grappler fb sta1_striker, keep on, bank winner, super 2, k 1.25, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 8.8, median 9, p10 7, p90 11, min 5, max 16
+  seat 1 wins 51.2% (±3.1), draws 0.0%
+  token decides 4.8% of clashes (0.42 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 4.9 on average
+  plays by weight: +0 NaN%, +1 NaN%, +2 NaN%
+  plays by type: P NaN%, B NaN%, G NaN%
+  P played while holding 2+ weights of it (4293): lightest 45.7%, heaviest 54.3%
+  B played while holding 2+ weights of it (1660): lightest 49.9%, heaviest 50.1%
+  G played while holding 2+ weights of it (1840): lightest 20.2%, heaviest 79.8%
+  hands missing a type at reveal 21.2%; opponent's known cards 0.99 a round on average
+  damage per decided clash 1.98; per decided game the loser lost 12.2 cards, the winner 5.3 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 12.1%
+  side A (sta1_grappler) wins 60.4% (±3.0) over both seats
+  banks 2.89 per player per game; bank rate as winner 66.7% (8672), as loser 0.0% (0); when the kept hand would miss a type 69.6% (2153), otherwise 65.7%; mean bank gap missing -1.9, not -2.6, winner -2.4, loser 0.0
+  Supers 1.32 a game (taken at 30.7% of 4289 chances); on heavy cards 78.1%; by +x +1 14.0%, +2 74.3%, +3 11.7%; mean gap heavy 5.5, light -4.1
+  Supers that turned a survivable hit into a knock-out 47.5%; damage bought per banked card 0.45; Charge held at round 5/10/15 1.88 / 2.12 / 0.75; unspent at the end 1.57 a player (winner 1.25, loser 1.90)
+  biggest single-clash loss 4.16 on average, max 6; games where one clash was 40%+ of the loser's clash losses 19.2%
+  Mark's test — bank: clearGood 5.2%, leanGood 38.6%, close 35.4%, leanBad 5.8%, clearBad 15.0% (8672)
+  Mark's test — Super: clearGood 16.6%, leanGood 6.4%, close 19.0%, leanBad 10.2%, clearBad 47.8% (4289)
+  Mark's test — all: clearGood 9.0%, leanGood 28.0%, close 29.9%, leanBad 7.3%, clearBad 25.9% (12961)

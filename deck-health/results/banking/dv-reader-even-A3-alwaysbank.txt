@@ -1,0 +1,1 @@
+reader+alwaysbank v reader: reader+alwaysbank wins 25.6% (±2.7), draws 0.0%, rounds 8.5, 1000 games; plays Strike/Throw/Armour — A 34% / 33% / 33%, B 34% / 35% / 32%; banks a game A 7.31, B 2.60; Supers A 0.27, B 0.29

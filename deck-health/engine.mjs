@@ -82,6 +82,10 @@ export const DECKS = {
     ['P', 1, 1], ['P', 2, 1], ['P', 3, 1], ['P', 5, 2], ['P', 6, 2], ['P', 7, 2],
     ['B', 1, 0], ['B', 2, 0], ['B', 3, 0], ['B', 5, 1], ['B', 6, 1], ['B', 7, 1],
     ['G', 1, 0], ['G', 2, 0], ['G', 3, 0], ['G', 5, 1], ['G', 6, 1], ['G', 7, 1]] },
+  // Banking + Super (29 Nov): the 25 Nov decks with every value +1 (light +1, heavy +2; leans +2/+3).
+  sta1_even18: { tri: ['P', 'B', 'G'].flatMap((t) => [[t, 1, 1], [t, 2, 1], [t, 3, 1], [t, 5, 2], [t, 6, 2], [t, 7, 2]]) },
+  sta1_grappler: { tri: ['P', 'B', 'G'].flatMap((t) => { const l = t === 'B' ? 1 : 0; return [[t, 1, 1 + l], [t, 2, 1 + l], [t, 3, 1 + l], [t, 5, 2 + l], [t, 6, 2 + l], [t, 7, 2 + l]]; }) },
+  sta1_striker: { tri: ['P', 'B', 'G'].flatMap((t) => { const l = t === 'P' ? 1 : 0; return [[t, 1, 1 + l], [t, 2, 1 + l], [t, 3, 1 + l], [t, 5, 2 + l], [t, 6, 2 + l], [t, 7, 2 + l]]; }) },
   // Quick-check variants (not adopted): 18 cards (one light Pressure and one light Guard out).
   v0_18: { P: [1, 2, 3, 5, 6, 7, 8], B: [8, 9, 10, 11, 12, 13], G: [1, 2, 5, 6, 7] },
 };
@@ -204,7 +208,8 @@ export function clash(a, b, discA = 1, discB = 1, cfg = {}, tok) {
   if (w === -1 && cfg.token && (tok === 0 || tok === 1)) { w = tok; tokenUsed = true; }
   if (w === -1) return { w, dmg: [nA, nB], heal: [0, 0] };
   const win = w === 0 ? a : b;
-  const dmg = w === 0 ? [nA - 1, nB + win.x] : [nA + win.x, nB - 1];
+  // keep (29 Nov): the loser loses only the winner's +x; both played cards go back (or are banked).
+  const dmg = cfg.keep ? (w === 0 ? [0, win.x] : [win.x, 0]) : w === 0 ? [nA - 1, nB + win.x] : [nA + win.x, nB - 1];
   const h = [0, 0];
   if (heal && win.type === 'G' && (w === 0 ? discA : discB) > 0) h[w] = 1;
   return { w, dmg, heal: h, tokenUsed };
@@ -215,7 +220,7 @@ export function newGame(spec, R, cfg = {}) {
   const specs = cfg.specs || [spec, spec];
   const players = [0, 1].map((i) => {
     const deck = shuffle(makeDecklist(specs[i], cfg), R);
-    const p = { deck, hand: [], known: new Set(), discard: [], healedBottom: [], played: [] };
+    const p = { deck, hand: [], known: new Set(), discard: [], healedBottom: [], played: [], charge: [] };
     for (let i = 0; i < hand; i++) p.hand.push(p.deck.pop());
     return p;
   });
@@ -242,6 +247,8 @@ export function view(g, i) {
     round: g.round,
     myToken: g.token === i,
     opPlayed: op.played.slice(), // types the opponent has revealed this game (public)
+    myCharge: me.charge.length, opCharge: op.charge.length, // Charge piles are face up
+    myChargeCards: me.charge.slice(), opChargeCards: op.charge.slice(),
     _opHand: op.hand.slice(), // hidden: only the 'cheat' diagnostic bot reads this
     cfg: g.cfg,
   };
@@ -315,6 +322,11 @@ export function playGame(spec, bots, R, cfg = {}) {
       p.hand = p.hand.filter((c) => !ids.has(c.id));
       for (const id of ids) p.known.delete(id);
     });
+    if (cfg.keep && res.w >= 0) {
+      resolveKeep(g, bots, picks, res, entry, R, cfg);
+      log.push(entry);
+      continue;
+    }
     if (res.w === -1) {
       g.players.forEach((p, i) => p.discard.push(...picks[i].cards));
     } else if (res.w === -2) {
@@ -359,4 +371,63 @@ export function playGame(spec, bots, R, cfg = {}) {
     log.push(entry);
   }
   return { winner: -1, rounds: g.round, log, g, capped: true };
+}
+
+// ---- keep model + banking + Super (29 Nov) ----------------------------------------------------
+// After the reveal: (1) the winner may Super (spend cfg.superPrice Charge: the loser discards 2x the +x,
+// or +x plus at most cfg.supercap); (2) the loser discards from hand (not the played card), the rest off
+// the top of the deck; (3) the winner may bank their played card, then (4) the loser (cfg.bank 'both').
+// A bank is legal only if you could still draw back up to the hand size next round.
+// Bot hooks: superDecide(view, ctx, R) and bankDecide(view, ctx, R) return true/false or { yes, gap }.
+function decide(bot, fn, v, ctx, R) {
+  if (!bot[fn]) return { yes: false };
+  const r = bot[fn](v, ctx, R);
+  return typeof r === 'object' ? r : { yes: !!r };
+}
+function resolveKeep(g, bots, picks, res, entry, R, cfg) {
+  const w = res.w, l = 1 - w, W = g.players[w], L = g.players[l];
+  const cW = picks[w].cards[0], cL = picks[l].cards[0];
+  const x = picks[w].x;
+  let dmg = x;
+  entry.decisions = [];
+  const price = cfg.superPrice || 0;
+  if (price && W.charge.length >= price) {
+    const add = Math.min(x, cfg.supercap ?? Infinity);
+    const ctx = { x, dmgNo: x, dmgYes: x + add, price, card: cW };
+    const d = decide(bots[w], 'superDecide', view(g, w), ctx, R);
+    entry.decisions.push({ kind: 'super', player: w, yes: d.yes, gap: d.gap, x, heavy: cW.rank >= 5, oppDeck: L.deck.length });
+    if (d.yes) { W.discard.push(...W.charge.splice(0, price)); dmg = x + add; entry.superUsed = { player: w, extra: add, x, lethal: x <= L.deck.length && x + add > L.deck.length }; }
+  }
+  entry.dmg = dmg;
+  const nh = Math.min(dmg, L.hand.length);
+  if (nh > 0) {
+    const ds = bots[l].discard(view(g, l), nh, R, cL); // cL comes back unless banked
+    if (ds.length !== nh) throw new Error('bad discard count');
+    for (const d of ds) {
+      const idx = L.hand.findIndex((c) => c.id === d.id);
+      if (idx < 0) throw new Error('discard not in hand');
+      L.hand.splice(idx, 1); L.known.delete(d.id); L.discard.push(d);
+    }
+    entry.discarded = ds;
+  }
+  for (let k = nh; k < dmg && L.deck.length; k++) L.discard.push(L.deck.pop());
+  entry.overflow = dmg - nh;
+  const banked = [false, false];
+  const mayBank = [cfg.bank === 'winner' || cfg.bank === 'both', cfg.bank === 'both'];
+  for (const [i, role, c] of [[w, 'W', cW], [l, 'L', cL]]) {
+    const P = g.players[i];
+    if (!mayBank[role === 'W' ? 0 : 1]) continue;
+    const legal = g.handSize - P.hand.length <= P.deck.length; // banking means drawing one more next round
+    if (!legal) continue;
+    const kept = [...P.hand, c];
+    const missing = TYPES.some((t) => !kept.some((h) => h.type === t));
+    const ctx = { role, card: c, otherBanked: banked[1 - i], opCard: i === w ? cL : cW };
+    const d = decide(bots[i], 'bankDecide', view(g, i), ctx, R);
+    entry.decisions.push({ kind: 'bank', player: i, role, yes: d.yes, gap: d.gap, missing, deck: P.deck.length });
+    if (d.yes) { P.charge.push(c); banked[i] = true; }
+  }
+  entry.banked = banked;
+  for (const [i, c] of [[w, cW], [l, cL]]) if (!banked[i]) { g.players[i].hand.push(c); g.players[i].known.add(c.id); }
+  entry.charge = g.players.map((p) => p.charge.length);
+  entry.deckAfter = g.players.map((p) => p.deck.length);
 }

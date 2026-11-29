@@ -1,0 +1,1 @@
+reader+nobank (sta1_striker) v reader (sta1_grappler): reader+nobank wins 49.1% (±3.1), draws 0.0%, rounds 11.3, 1000 games; plays Strike/Throw/Armour — A 51% / 34% / 15%, B 34% / 17% / 49%; banks a game A 0.00, B 3.08; Supers A 0.00, B 0.42

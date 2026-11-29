@@ -1,0 +1,7 @@
+random      v reader: 13.3% (±2.1), draws 0.0%, rounds 9.5, 1000 games; banks a game A 4.21, B 3.05; Supers A 0.51, B 0.53
+thumb       v reader: 50.7% (±3.1), draws 0.0%, rounds 12.4, 1000 games; banks a game A 0.29, B 3.28; Supers A 0.01, B 0.42
+onlyP       v reader: 1.7% (±0.8), draws 0.0%, rounds 9.6, 1000 games; banks a game A 2.21, B 3.27; Supers A 0.01, B 0.63
+onlyB       v reader: 1.7% (±0.8), draws 0.0%, rounds 9.7, 1000 games; banks a game A 2.29, B 3.30; Supers A 0.02, B 0.64
+onlyG       v reader: 2.3% (±0.9), draws 0.0%, rounds 9.7, 1000 games; banks a game A 2.29, B 3.35; Supers A 0.02, B 0.64
+heavy       v reader: 13.3% (±2.1), draws 0.0%, rounds 9.4, 1000 games; banks a game A 2.60, B 3.24; Supers A 0.10, B 0.62
+light       v reader: 12.9% (±2.1), draws 0.0%, rounds 11.2, 1000 games; banks a game A 2.71, B 3.61; Supers A 0.08, B 0.66

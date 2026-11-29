@@ -1,0 +1,1 @@
+reader+alwayssuper v reader: reader+alwayssuper wins 50.6% (±3.1), draws 0.0%, rounds 9.1, 1000 games; plays Strike/Throw/Armour — A 33% / 34% / 33%, B 33% / 32% / 35%; banks a game A 3.43, B 3.26; Supers A 1.35, B 0.75

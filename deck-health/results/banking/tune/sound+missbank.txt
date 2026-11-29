@@ -1,0 +1,1 @@
+sound+missbank v sound+nobank: sound+missbank wins 50.3% (±5.7), draws 0.0%, rounds 16.3, 300 games; plays Strike/Throw/Armour — A 33% / 33% / 34%, B 34% / 33% / 33%; banks a game A 0.44, B 0.00; Supers A 0.12, B 0.00

@@ -1,0 +1,1 @@
+reader+alwayssuper (sta1_striker) v reader (sta1_grappler): reader+alwayssuper wins 49.5% (±3.1), draws 0.0%, rounds 9.6, 1000 games; plays Strike/Throw/Armour — A 50% / 35% / 15%, B 29% / 20% / 52%; banks a game A 2.92, B 2.71; Supers A 0.56, B 0.30

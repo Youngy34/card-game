@@ -1,0 +1,1 @@
+reader+k1+nospend v reader+nobank: reader+k1+nospend wins 31.6% (±2.9), draws 0.0%, rounds 13.1, 1000 games; plays Strike/Throw/Armour — A 34% / 33% / 33%, B 34% / 33% / 33%; banks a game A 3.70, B 0.00; Supers A 0.00, B 0.00

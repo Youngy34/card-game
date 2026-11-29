@@ -1,0 +1,1 @@
+sound+threat+k0.6 v sound+nobank: sound+threat+k0.6 wins 46.7% (±5.6), draws 0.0%, rounds 16.3, 300 games; plays Strike/Throw/Armour — A 33% / 33% / 33%, B 33% / 33% / 34%; banks a game A 0.40, B 0.00; Supers A 0.15, B 0.00
