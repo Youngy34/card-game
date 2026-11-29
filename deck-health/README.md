@@ -284,3 +284,13 @@ On top of automatic loser Charge (L3c, 24 cards): **when you lose, spend 3 Charg
 - Fighters (BW): 12.3 / 12.6 rounds; Grappler 47.6% (Reader), 49.9% (Sound, 900 games). Never Super costs about 4 / 7, never Burst 3 / 7, always Super 1 / 2.5, always Burst 3 / −1.
 - k checks (BW, k 0.3 / 1): never Super 43 / 52 (Reader), 47 / 51 (Sound); always Super 50 / 50, 54 / 50; never Burst 50 / 40, 47 / 49; always Burst 49 / 50, 48 / 52. At k 1 the bots barely Super (0.4–0.5 a game).
 - Skill (BW): random / Thumb v Reader 18 / 32%, v Sound 30 / 38%; habits ≤2%; first clash's winner wins 56–58%; no 40%+ swings; reading worth about 16 points (greedyblind 34%).
+
+## Playtest page (29 Nov 2026, evening) — `deck-health/app/`
+
+A playable page for the current Branch B rules (automatic loser Charge, Super, Burst, 24-card decks), built on the look of the Branch A playtest page (`v23` branch) with everything old stripped out (range, Overdrive, combos, zones, heat, the old fighters, the deck editor).
+
+- `core.js`: the rules as a step-by-step state machine, and the partner bots ported from `bots.mjs` (Easy = Thumb, Medium = Sound, Hard = Reader). No DOM.
+- `app.js`, `styles.css`: the page. Tabs: Play (against the partner, two players on one device, or watch two partners), Rules, Decks, Lab (partner v partner), Playtest log (the page's database, else this browser; Copy as JSON), Settings (deck size, hand, Super price, Charge cap, Burst on/off, price and order).
+- `test.mjs`: `node deck-health/app/test.mjs hard 1000` checks the page's engine against the sim (Hard mirror: 13.8 rounds, 1.59 Supers, 1.02 Bursts a game; sim 13.9 / 1.57 / 1.05) and that every card is accounted for.
+- `build.mjs`: `node deck-health/app/build.mjs` writes `app/dist/guardbreakers-branch-b-playtest.html`. Published at https://claude.ai/artifact/LwXJ1aoe2LNYN7sZQntXrM (database declared: `games/<id>`, `settings/match`).
+- Partner strength (sim, even decks, Burst rules): Hard v Easy 70%, Medium v Easy 62%, Hard v Medium 51%.
