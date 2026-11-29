@@ -1,0 +1,2 @@
+random      v reader: 20.2% (±1.8), draws 0.0%, rounds 10.7, 2000 games; banks a game A 0.00, B 0.00; Supers A 0.67, B 0.76
+thumb       v reader: 28.3% (±2.0), draws 0.0%, rounds 10.7, 2000 games; banks a game A 0.00, B 0.00; Supers A 0.74, B 0.79

@@ -247,3 +247,21 @@ Brief: `claude/deck-health banking and Super - sim brief (29 Nov).md`. Predictio
 - **k decides the bot's banking**: Reader banks 0.05 / 0.25 / 3.1 / 5.1 a game at k 0.4 / 0.75 / 1 / 1.25; close calls 4 / 17 / 62 / 23%.
 - Grappler v Striker (Grappler's win rate, both seats), Reader / Sound: A0 47.0 / 45.3, A1 50.7 / 50.7, A2 52.7 / 47.7, A3 49.0 / 48.7, C2 48.7 / 47.0. Fighter length A0 12.8 / 13.7, A2 8.5 / 8.5.
 - The keep rule changes the base game: hands missing a type 5% (v 20% before), heavy cards kept, 2.2-2.6 known cards in hand (v 1.1).
+
+## Automatic loser Charge (29 Nov 2026, afternoon) — `--keep --bank loserauto --super 3 --chargecap 3 --kmode threat --k 0.6`
+
+Mark's proposal: **the loser's played card always goes to their Charge pile** (discarded if Charge is at the cap); the winner keeps their card. A loss costs x + 1 cards. Super as before (spend the price to double the +x). Predictions: `PREDICTIONS-loser-charge.md`. Decks `sta1_*24` (8 a type, light 1–4, heavy 5–8) and `sta1_*` (18). Outputs `results/loser-charge/` (`run.sh`). Reference k = 0.6, Charge valued as a threat (k 0.3 and 0.6 tie with Reader; k 1 loses 42%, 1.5 38%).
+
+| 24 cards, even (Reader / Sound) | L0 no Super | L2 | L3 | **L3c** (3, cap 3) | L2c |
+|---|---|---|---|---|---|
+| Length | 14.5 / 14.0 | 11.3 / 12.1 | 12.2 / 12.8 | **12.5 / 12.9** | 11.7 / 12.2 |
+| Supers a game; on heavy | – | 3.1; 96% | 2.1; 96% | 1.9; 95% | 2.8; 96% |
+| Never Super, win rate v Reader / Sound | – | 28 / 33 | 37 / 36 | **36 / 41–48** | 30 / 33 |
+| Always Super (first chance) | – | 49 / 49 | 50 / 49 | **47 / 47–50** | 51 / 53 |
+| Comebacks | 32 / 33% | 40 / 42% | 39 / 37% | 35 / 38% | 36 / 39% |
+
+- Fighters (L3c): 11.1 / 11.3 rounds; Grappler 49.1% (Reader), **46.9% ±3.3** (Sound, 900 games). Never Super costs 12–13 (Reader), 9 (Sound); always Super about 0.
+- 18-card decks: 8.6 / 8.9 rounds (even), 7.7 (fighters): too short.
+- Skill (L3c): random / Thumb v Reader 19 / 32%, v Sound 32 / 38% (L0 38 / 36%: Sound doesn't exploit). Habits ≤4% v Reader. Reading worth about 20 points.
+- No swing over 40% in a clash on 24 cards. First clash's winner wins 56–59% (L0 57–59%). Charge wasted to the cap 1.6–2.2 a player a game.
+- Bot gaps on Super decisions hinge on k (k 0.3: all good or close; k 1: 82% clear-bad), so judge by decision value: **heavy and lethal Supers are clearly good; light Supers are only mildly bad (always Supering costs 2–3).**

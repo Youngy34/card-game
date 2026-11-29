@@ -1,0 +1,1 @@
+greedyblind v greedy: greedyblind wins 40.9% (±2.2), draws 0.0%, rounds 11.2, 2000 games; plays Strike/Throw/Armour — A 33% / 33% / 34%, B 33% / 34% / 33%; banks a game A 0.00, B 0.00; Supers A 1.27, B 1.23

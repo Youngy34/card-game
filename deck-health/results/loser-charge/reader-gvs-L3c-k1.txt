@@ -1,0 +1,19 @@
+reader mirror, 2000 games, deck sta1_even24 fa sta1_grappler24 fb sta1_striker24, keep on, bank loserauto, super 3, k 1, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 11.3, median 11, p10 10, p90 13, min 8, max 15
+  seat 1 wins 47.4% (±2.2), draws 0.0%
+  token decides 4.6% of clashes (0.52 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 2.9 on average
+  plays by weight: +0 NaN%, +1 NaN%, +2 NaN%
+  plays by type: P NaN%, B NaN%, G NaN%
+  P played while holding 2+ weights of it (8445): lightest 64.3%, heaviest 35.7%
+  B played while holding 2+ weights of it (7179): lightest 55.3%, heaviest 44.7%
+  G played while holding 2+ weights of it (7331): lightest 35.1%, heaviest 64.9%
+  hands missing a type at reveal 27.8%; opponent's known cards 0.80 a round on average
+  damage per decided clash 2.94; per decided game the loser lost 20.4 cards, the winner 12.7 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 31.2%
+  side A (sta1_grappler24) wins 47.7% (±2.2) over both seats
+  Supers 0.80 a game (taken at 13.9% of 11552 chances); on heavy cards 65.6%; by +x +1 11.5%, +2 68.9%, +3 19.6%; mean gap heavy 1.7, light -7.3
+  Supers that turned a survivable hit into a knock-out 44.1%; extra damage per Super 2.08; Charge held at round 5/10/15 2.45 / 2.73 / 2.10; unspent at the end 1.77 a player (winner 0.55, loser 3.00)
+  biggest single-clash loss 4.95 on average, max 7; games where one clash was 40%+ of the loser's clash losses 0.0%
+  Mark's test — Super: clearGood 13.7%, leanGood 0.3%, close 13.3%, leanBad 2.5%, clearBad 70.3% (11552)
+  loser Charge: wasted to the cap 2.65 a player a game; first clash's winner wins the game 59.7%; Super taken on heavy wins 20.2% (5220), light wins 8.7% (6332), with a full meter 13.9% (11552); mean gap full -3.2, not full 0.0

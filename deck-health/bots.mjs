@@ -63,15 +63,21 @@ function stateValue(myDeck, opDeck, myCh, opCh, ev) {
 function keepValue(st, w, x, cfg, ev) {
   const price = cfg.superPrice || 0;
   const add = Math.min(x, cfg.supercap ?? Infinity);
+  // loserauto: a loss also costs the played card, which goes to the loser's Charge (up to the cap).
+  const auto = cfg.bank === 'loserauto', cap = cfg.chargeCap ?? Infinity;
+  const extra = auto ? 1 : 0;
+  const gain = (ch) => (auto && price && ch < cap ? 1 : 0);
   if (w === 0) {
-    const no = x > st.opDeck ? 1 : stateValue(st.myDeck, st.opDeck - x, st.myCh, st.opCh, ev);
+    const L = x + extra, oc = st.opCh + gain(st.opCh);
+    const no = L > st.opDeck ? 1 : stateValue(st.myDeck, st.opDeck - L, st.myCh, oc, ev);
     if (!price || !ev.mySuper || st.myCh < price) return no;
-    const yes = x + add > st.opDeck ? 1 : stateValue(st.myDeck, st.opDeck - x - add, st.myCh - price, st.opCh, ev);
+    const yes = L + add > st.opDeck ? 1 : stateValue(st.myDeck, st.opDeck - L - add, st.myCh - price, oc, ev);
     return Math.max(no, yes);
   }
-  const no = x > st.myDeck ? -1 : stateValue(st.myDeck - x, st.opDeck, st.myCh, st.opCh, ev);
+  const L = x + extra, mc = st.myCh + gain(st.myCh);
+  const no = L > st.myDeck ? -1 : stateValue(st.myDeck - L, st.opDeck, mc, st.opCh, ev);
   if (!price || !ev.opSuper || st.opCh < price) return no;
-  const yes = x + add > st.myDeck ? -1 : stateValue(st.myDeck - x - add, st.opDeck, st.myCh, st.opCh - price, ev);
+  const yes = L + add > st.myDeck ? -1 : stateValue(st.myDeck - L - add, st.opDeck, mc, st.opCh - price, ev);
   return Math.min(no, yes);
 }
 
@@ -493,9 +499,11 @@ function shuffleCopy(a, R) {
 
 // Super or not? Compare the two outcomes directly (lethal exact, Charge valued at k).
 export function superValue(v, ctx, opts = {}) {
-  const ev = evOf(v, opts);
-  const no = ctx.dmgNo > v.opDeck ? 1 : stateValue(v.myDeck, v.opDeck - ctx.dmgNo, v.myCharge, v.opCharge, ev);
-  const yes = ctx.dmgYes > v.opDeck ? 1 : stateValue(v.myDeck, v.opDeck - ctx.dmgYes, v.myCharge - ctx.price, v.opCharge, ev);
+  const ev = evOf(v, opts), cfg = v.cfg;
+  const auto = cfg.bank === 'loserauto', e = auto ? 1 : 0;
+  const oc = v.opCharge + (auto && v.opCharge < (cfg.chargeCap ?? Infinity) ? 1 : 0);
+  const no = ctx.dmgNo + e > v.opDeck ? 1 : stateValue(v.myDeck, v.opDeck - ctx.dmgNo - e, v.myCharge, oc, ev);
+  const yes = ctx.dmgYes + e > v.opDeck ? 1 : stateValue(v.myDeck, v.opDeck - ctx.dmgYes - e, v.myCharge - ctx.price, oc, ev);
   const gap = ((yes - no) / 2) * 100;
   return { yes: gap > 0, gap };
 }

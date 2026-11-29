@@ -86,6 +86,10 @@ export const DECKS = {
   sta1_even18: { tri: ['P', 'B', 'G'].flatMap((t) => [[t, 1, 1], [t, 2, 1], [t, 3, 1], [t, 5, 2], [t, 6, 2], [t, 7, 2]]) },
   sta1_grappler: { tri: ['P', 'B', 'G'].flatMap((t) => { const l = t === 'B' ? 1 : 0; return [[t, 1, 1 + l], [t, 2, 1 + l], [t, 3, 1 + l], [t, 5, 2 + l], [t, 6, 2 + l], [t, 7, 2 + l]]; }) },
   sta1_striker: { tri: ['P', 'B', 'G'].flatMap((t) => { const l = t === 'P' ? 1 : 0; return [[t, 1, 1 + l], [t, 2, 1 + l], [t, 3, 1 + l], [t, 5, 2 + l], [t, 6, 2 + l], [t, 7, 2 + l]]; }) },
+  // 24-card versions (29 Nov, loser Charge): 8 a type, light speed 1-4 (+1), heavy 5-8 (+2); leans +1.
+  sta1_even24: { tri: ['P', 'B', 'G'].flatMap((t) => [1, 2, 3, 4, 5, 6, 7, 8].map((r) => [t, r, r <= 4 ? 1 : 2])) },
+  sta1_grappler24: { tri: ['P', 'B', 'G'].flatMap((t) => [1, 2, 3, 4, 5, 6, 7, 8].map((r) => [t, r, (r <= 4 ? 1 : 2) + (t === 'B' ? 1 : 0)])) },
+  sta1_striker24: { tri: ['P', 'B', 'G'].flatMap((t) => [1, 2, 3, 4, 5, 6, 7, 8].map((r) => [t, r, (r <= 4 ? 1 : 2) + (t === 'P' ? 1 : 0)])) },
   // Quick-check variants (not adopted): 18 cards (one light Pressure and one light Guard out).
   v0_18: { P: [1, 2, 3, 5, 6, 7, 8], B: [8, 9, 10, 11, 12, 13], G: [1, 2, 5, 6, 7] },
 };
@@ -395,7 +399,7 @@ function resolveKeep(g, bots, picks, res, entry, R, cfg) {
     const add = Math.min(x, cfg.supercap ?? Infinity);
     const ctx = { x, dmgNo: x, dmgYes: x + add, price, card: cW };
     const d = decide(bots[w], 'superDecide', view(g, w), ctx, R);
-    entry.decisions.push({ kind: 'super', player: w, yes: d.yes, gap: d.gap, x, heavy: cW.rank >= 5, oppDeck: L.deck.length });
+    entry.decisions.push({ kind: 'super', player: w, yes: d.yes, gap: d.gap, x, heavy: cW.rank >= 5, oppDeck: L.deck.length, full: cfg.chargeCap != null && W.charge.length >= cfg.chargeCap });
     if (d.yes) { W.discard.push(...W.charge.splice(0, price)); dmg = x + add; entry.superUsed = { player: w, extra: add, x, lethal: x <= L.deck.length && x + add > L.deck.length }; }
   }
   entry.dmg = dmg;
@@ -412,6 +416,18 @@ function resolveKeep(g, bots, picks, res, entry, R, cfg) {
   }
   for (let k = nh; k < dmg && L.deck.length; k++) L.discard.push(L.deck.pop());
   entry.overflow = dmg - nh;
+  // loserauto (Mark, 29 Nov 12:48): the loser's played card always goes to their Charge (discarded if
+  // Charge is at cfg.chargeCap); the winner's card goes back to hand. No bank decisions.
+  if (cfg.bank === 'loserauto') {
+    if (cfg.chargeCap == null || L.charge.length < cfg.chargeCap) L.charge.push(cL);
+    else { L.discard.push(cL); entry.wasted = l; }
+    W.hand.push(cW); W.known.add(cW.id);
+    entry.dmg = dmg + 1; // health lost: the discards plus the played card
+    entry.banked = [false, false];
+    entry.charge = g.players.map((p) => p.charge.length);
+    entry.deckAfter = g.players.map((p) => p.deck.length);
+    return;
+  }
   const banked = [false, false];
   const mayBank = [cfg.bank === 'winner' || cfg.bank === 'both', cfg.bank === 'both'];
   for (const [i, role, c] of [[w, 'W', cW], [l, 'L', cL]]) {

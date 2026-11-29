@@ -26,7 +26,8 @@ cfg.bank = opt('--bank', 'none');
 cfg.superPrice = +opt('--super', 0);
 if (opt('--supercap')) cfg.supercap = +opt('--supercap');
 cfg.k = +opt('--k', 0.4);
-if (opt('--kmode')) cfg.kmode = opt('--kmode'); // health (default) | threat
+if (opt('--kmode')) cfg.kmode = opt('--kmode');
+if (opt('--chargecap') != null) cfg.chargeCap = +opt('--chargecap'); // health (default) | threat
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));
 const cmd = pos[0] || 'mirror';
@@ -71,7 +72,7 @@ function vs(a, b, n, seed) {
       for (const d of e.decisions || []) if (d.kind === 'bank' && d.yes) ch[d.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].banks++;
       if (e.superUsed) ch[e.superUsed.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].supers++;
     }
-  const chs = cfg.keep && cfg.bank !== 'none' ? `; banks a game A ${(ch[0].banks / tot).toFixed(2)}, B ${(ch[1].banks / tot).toFixed(2)}; Supers A ${(ch[0].supers / tot).toFixed(2)}, B ${(ch[1].supers / tot).toFixed(2)}` : '';
+  const chs = cfg.keep && cfg.bank !== 'none' && cfg.superPrice ? `; banks a game A ${(ch[0].banks / tot).toFixed(2)}, B ${(ch[1].banks / tot).toFixed(2)}; Supers A ${(ch[0].supers / tot).toFixed(2)}, B ${(ch[1].supers / tot).toFixed(2)}` : '';
   return { chs, a, b, win: (w + d / 2) / tot, draws: d / tot, rounds: rounds / tot, n: tot, mixA: mix(tp[0]), mixB: mix(tp[1]) };
 }
 
@@ -179,12 +180,31 @@ function mirrorStats(kind, n, seed) {
     out.push(`  side A (${FA || deckName}) wins ${pct(aw / n)} (±${ci(aw / n, n)}) over both seats`);
   }
   if (cfg.keep) out.push(chargeStats(games, () => true));
+  if (cfg.bank === 'loserauto') out.push(autoStats(games));
   return out.join('\n');
 }
 
 // Banking / Super stats. mine(g, i): whether seat i's decisions count (the reference player's).
 function classify(gap) {
   return gap >= 3 ? 'clearGood' : gap >= 1 ? 'leanGood' : gap > -1 ? 'close' : gap > -3 ? 'leanBad' : 'clearBad';
+}
+function autoStats(games) {
+  const n = games.length;
+  let wasted = 0, firstWin = 0, firstN = 0, fullOpp = 0, fullYes = 0, lightOpp = 0, lightYes = 0, heavyOpp = 0, heavyYes = 0;
+  const gapF = { full: [0, 0], notFull: [0, 0] };
+  for (const g of games) {
+    for (const e of g.log) {
+      if (e.wasted != null) wasted++;
+      for (const d of e.decisions || []) if (d.kind === 'super') {
+        if (d.full) { fullOpp++; if (d.yes) fullYes++; }
+        if (d.heavy) { heavyOpp++; if (d.yes) heavyYes++; } else { lightOpp++; if (d.yes) lightYes++; }
+        if (d.gap != null) { const k = d.full ? 'full' : 'notFull'; gapF[k][0] += d.gap; gapF[k][1]++; }
+      }
+    }
+    const f = g.log.find((e) => e.res.w >= 0);
+    if (f && g.winner >= 0) { firstN++; if (f.res.w === g.winner) firstWin++; }
+  }
+  return `  loser Charge: wasted to the cap ${(wasted / n / 2).toFixed(2)} a player a game; first clash's winner wins the game ${pct(firstWin / Math.max(1, firstN))}; Super taken on heavy wins ${pct(heavyYes / Math.max(1, heavyOpp))} (${heavyOpp}), light wins ${pct(lightYes / Math.max(1, lightOpp))} (${lightOpp}), with a full meter ${pct(fullYes / Math.max(1, fullOpp))} (${fullOpp}); mean gap full ${(gapF.full[0] / Math.max(1, gapF.full[1])).toFixed(1)}, not full ${(gapF.notFull[0] / Math.max(1, gapF.notFull[1])).toFixed(1)}`;
 }
 function chargeStats(games, mine) {
   const n = games.length;
@@ -229,14 +249,14 @@ function chargeStats(games, mine) {
   }
   const sh = (o) => (o && o.n ? ['clearGood', 'leanGood', 'close', 'leanBad', 'clearBad'].map((c) => `${c} ${pct((o[c] || 0) / o.n)}`).join(', ') + ` (${o.n})` : 'none');
   const out = [];
-  out.push(`  banks ${(banks / players).toFixed(2)} per player per game; bank rate as winner ${pct(did.W / Math.max(1, opp.W))} (${opp.W}), as loser ${pct(did.L / Math.max(1, opp.L))} (${opp.L}); when the kept hand would miss a type ${pct(miss[1] / Math.max(1, missOpp[1]))} (${missOpp[1]}), otherwise ${pct(miss[0] / Math.max(1, missOpp[0]))}; mean bank gap missing ${(bankGap[1] / Math.max(1, missOpp[1])).toFixed(1)}, not ${(bankGap[0] / Math.max(1, missOpp[0])).toFixed(1)}, winner ${(bg.W[0] / Math.max(1, bg.W[1])).toFixed(1)}, loser ${(bg.L[0] / Math.max(1, bg.L[1])).toFixed(1)}`);
+  if (cfg.bank !== 'loserauto') out.push(`  banks ${(banks / players).toFixed(2)} per player per game; bank rate as winner ${pct(did.W / Math.max(1, opp.W))} (${opp.W}), as loser ${pct(did.L / Math.max(1, opp.L))} (${opp.L}); when the kept hand would miss a type ${pct(miss[1] / Math.max(1, missOpp[1]))} (${missOpp[1]}), otherwise ${pct(miss[0] / Math.max(1, missOpp[0]))}; mean bank gap missing ${(bankGap[1] / Math.max(1, missOpp[1])).toFixed(1)}, not ${(bankGap[0] / Math.max(1, missOpp[0])).toFixed(1)}, winner ${(bg.W[0] / Math.max(1, bg.W[1])).toFixed(1)}, loser ${(bg.L[0] / Math.max(1, bg.L[1])).toFixed(1)}`);
   const sp = Object.values(superByX).reduce((a, b) => a + b, 0);
   out.push(`  Supers ${(supers / n).toFixed(2)} a game (taken at ${pct(sp / Math.max(1, superOpp))} of ${superOpp} chances); on heavy cards ${pct(superHeavy / Math.max(1, sp))}; by +x ${Object.entries(superByX).map(([x, c]) => `+${x} ${pct(c / sp)}`).join(', ')}; mean gap heavy ${(gapSum.heavy[0] / Math.max(1, gapSum.heavy[1])).toFixed(1)}, light ${(gapSum.light[0] / Math.max(1, gapSum.light[1])).toFixed(1)}`);
-  out.push(`  Supers that turned a survivable hit into a knock-out ${pct(superKill / Math.max(1, supers))}; damage bought per banked card ${(extra / Math.max(1, banks)).toFixed(2)}; Charge held at round 5/10/15 ${[5, 10, 15].map((r) => (chAt[r][0] / Math.max(1, chAt[r][1])).toFixed(2)).join(' / ')}; unspent at the end ${(unspent / players).toFixed(2)} a player (winner ${(unspentW / n).toFixed(2)}, loser ${(unspentL / n).toFixed(2)})`);
+  out.push(`  Supers that turned a survivable hit into a knock-out ${pct(superKill / Math.max(1, supers))}; ${cfg.bank === 'loserauto' ? `extra damage per Super ${(extra / Math.max(1, supers)).toFixed(2)}` : `damage bought per banked card ${(extra / Math.max(1, banks)).toFixed(2)}`}; Charge held at round 5/10/15 ${[5, 10, 15].map((r) => (chAt[r][0] / Math.max(1, chAt[r][1])).toFixed(2)).join(' / ')}; unspent at the end ${(unspent / players).toFixed(2)} a player (winner ${(unspentW / n).toFixed(2)}, loser ${(unspentL / n).toFixed(2)})`);
   out.push(`  biggest single-clash loss ${(bigSum / n).toFixed(2)} on average, max ${bigMax}; games where one clash was 40%+ of the loser's clash losses ${pct(swing40 / n)}`);
-  out.push(`  Mark's test — bank: ${sh(cls.bank)}`);
+  if (cfg.bank !== 'loserauto') out.push(`  Mark's test — bank: ${sh(cls.bank)}`);
   out.push(`  Mark's test — Super: ${sh(cls.super)}`);
-  out.push(`  Mark's test — all: ${sh(cls.all)}`);
+  if (cfg.bank !== 'loserauto') out.push(`  Mark's test — all: ${sh(cls.all)}`);
   return out.join('\n');
 }
 

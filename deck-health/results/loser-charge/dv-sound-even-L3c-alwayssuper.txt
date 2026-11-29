@@ -1,0 +1,1 @@
+sound+alwayssuper v sound: sound+alwayssuper wins 47.7% (±5.7), draws 0.0%, rounds 12.9, 300 games; plays Strike/Throw/Armour — A 34% / 34% / 32%, B 34% / 32% / 34%; banks a game A 0.00, B 0.00; Supers A 1.22, B 0.80

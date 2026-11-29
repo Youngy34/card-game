@@ -1,0 +1,1 @@
+sound+alwayssuper (sta1_striker24) v sound (sta1_grappler24): sound+alwayssuper wins 52.0% (±6.9), draws 0.0%, rounds 11.4, 200 games; plays Strike/Throw/Armour — A 39% / 34% / 27%, B 32% / 29% / 39%; banks a game A 0.00, B 0.00; Supers A 1.04, B 0.82
