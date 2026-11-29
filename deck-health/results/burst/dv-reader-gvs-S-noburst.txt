@@ -1,0 +1,1 @@
+reader+noburst (sta1_striker24) v reader (sta1_grappler24): reader+noburst wins 48.9% (±2.2), draws 0.0%, rounds 11.8, 2000 games; plays Strike/Throw/Armour — A 46% / 32% / 22%, B 34% / 24% / 42%; banks a game A 0.00, B 0.00; Supers A 0.93, B 0.60; Bursts A 0.00, B 0.43

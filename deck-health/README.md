@@ -262,6 +262,25 @@ Mark's proposal: **the loser's played card always goes to their Charge pile** (d
 
 - Fighters (L3c): 11.1 / 11.3 rounds; Grappler 49.1% (Reader), **46.9% ±3.3** (Sound, 900 games). Never Super costs 11–14 (Reader), about 9 (Sound); always Super 0–2.
 - 18-card decks: 8.6 / 8.9 rounds (even), 7.7 (fighters): too short.
-- Skill (L3c): random / Thumb v Reader 19 / 32%, v Sound 32 / 38% (L0 38 / 36%: Sound doesn't exploit). Habits ≤4% v Reader. Reading worth about 20 points.
+- Skill (L3c): random / Thumb v Reader 19 / 32%, v Sound 32 / 38% (L0 38 / 36%: Sound doesn't exploit). Habits ≤4% v Reader. Reading worth about 10 points (greedyblind 39.5–41%).
 - No swing over 40% in a clash on 24 cards. First clash's winner wins 56–59% (L0 57–59%). Charge wasted to the cap 1.6–2.2 a player a game.
 - Bot gaps on Super decisions hinge on k (k 0.3: all good or close; k 1: 82% clear-bad), so judge by decision value: **heavy and lethal Supers are clearly good; light Supers are only mildly bad (always Supering costs 2–3).**
+
+## Burst (29 Nov 2026, late afternoon) — `... --super 3 --chargecap 3 --burst 3 --burstorder winner|loser`
+
+On top of automatic loser Charge (L3c, 24 cards): **when you lose, spend 3 Charge to lose only your played card** (discarded; no +x). A Burst cancels a Super (its Charge still spent). BW: the winner decides on a Super first, then the loser on a Burst. BL: the loser first. Predictions: `PREDICTIONS-burst.md`. Outputs `results/burst/` (`run.sh`). Reference k = 0.6 (beat k 0.3, 1 and 1.5 by 4–6 with Reader).
+
+| Even, 24 cards (Reader / Sound) | L3c (no Burst) | **BW** | BL |
+|---|---|---|---|
+| Length | 12.5 / 12.9 | **13.9 / 14.3** | 13.8 / 14.3 |
+| Supers a game | 1.9 / 1.6 | 1.6 / 1.2 | 1.6 / 1.3 |
+| Bursts a game | – | 1.05 / 1.29 | 1.04 / 1.31 |
+| Never Super, win rate | 36 / 41–48 | 43 / 41 | 42 / 46 |
+| Always Super | 47 / 47–50 | 47 / 52 | 48 / 43 |
+| Never Burst | – | 45 / 47 | 46 / 43 |
+| Always Burst (whenever able) | – | 47 / 48 | 47 / 51 |
+
+- BW: Super taken into a loser who could Burst 2% (Reader) / 3% (Sound), otherwise 42–58%. Bursts: v a Supered hit 100% (rare), a plain heavy hit 77–81%, a plain light hit 10–13%; 1.8 cards saved each.
+- Fighters (BW): 12.3 / 12.6 rounds; Grappler 47.6% (Reader), 49.9% (Sound, 900 games). Never Super costs about 4 / 7, never Burst 3 / 7, always Super 1 / 2.5, always Burst 3 / −1.
+- k checks (BW, k 0.3 / 1): never Super 43 / 52 (Reader), 47 / 51 (Sound); always Super 50 / 50, 54 / 50; never Burst 50 / 40, 47 / 49; always Burst 49 / 50, 48 / 52. At k 1 the bots barely Super (0.4–0.5 a game).
+- Skill (BW): random / Thumb v Reader 18 / 32%, v Sound 30 / 38%; habits ≤2%; first clash's winner wins 56–58%; no 40%+ swings; reading worth about 16 points (greedyblind 34%).

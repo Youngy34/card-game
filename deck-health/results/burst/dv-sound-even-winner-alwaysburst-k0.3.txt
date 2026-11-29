@@ -1,0 +1,1 @@
+sound+alwaysburst v sound: sound+alwaysburst wins 48.3% (±5.7), draws 0.0%, rounds 14.2, 300 games; plays Strike/Throw/Armour — A 34% / 33% / 34%, B 35% / 32% / 33%; banks a game A 0.00, B 0.00; Supers A 0.73, B 0.70; Bursts A 0.91, B 0.85

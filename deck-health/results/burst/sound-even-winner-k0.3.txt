@@ -1,0 +1,20 @@
+sound mirror, 300 games, deck sta1_even24, keep on, bank loserauto, super 3, k 0.3, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 14.3, median 14, p10 12, p90 17, min 10, max 19
+  seat 1 wins 49.0% (±5.7), draws 0.0%
+  token decides 3.9% of clashes (0.56 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 4.2 on average
+  plays by weight: +0 0.0%, +1 56.6%, +2 43.4%
+  plays by type: P 33.0%, B 33.3%, G 33.6%
+  P played while holding 2+ weights of it (1586): lightest 65.4%, heaviest 34.6%
+  B played while holding 2+ weights of it (1599): lightest 66.2%, heaviest 33.8%
+  G played while holding 2+ weights of it (1610): lightest 66.6%, heaviest 33.4%
+  hands missing a type at reveal 23.2%; opponent's known cards 1.16 a round on average
+  damage per decided clash 2.37; per decided game the loser lost 20.7 cards, the winner 13.3 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 39.7%
+  Supers 1.51 a game (taken at 92.8% of 489 chances); on heavy cards 51.8%; by +x +1 48.2%, +2 51.8%; mean gap heavy 6.2, light 1.8
+  Supers that turned a survivable hit into a knock-out 7.7%; extra damage per Super 1.52; Charge held at round 5/10/15 1.32 / 1.33 / 1.35; unspent at the end 1.50 a player (winner 1.10, loser 1.89)
+  biggest single-clash loss 4.21 on average, max 5; games where one clash was 40%+ of the loser's clash losses 0.0%
+  Mark's test — Super: clearGood 45.8%, leanGood 8.0%, close 46.2%, leanBad 0.0%, clearBad 0.0% (489)
+  Mark's test — Burst: clearGood 26.1%, leanGood 46.8%, close 25.9%, leanBad 1.3%, clearBad 0.0% (541)
+  loser Charge: wasted to the cap 0.07 a player a game; first clash's winner wins the game 62.3%; Super taken on heavy wins 92.9% (253), light wins 92.8% (236), with a full meter 92.8% (489); mean gap full 4.1, not full 0.0
+  Burst: 1.67 a game (0.0% against a Super), 1.25 cards saved each; Burst taken v a Supered hit 0.0% (0), v a plain heavy 96.9% (129), v a plain light 91.0% (412); Super taken when the loser could Burst 0.0% (0), could not 92.8% (489); Supers cancelled by a Burst 0.00 a game

@@ -50,7 +50,8 @@ export function winChanceF(me, op) {
 // ev: { k (my Charge), kOp (theirs), mySuper (I can Super), opSuper }.
 export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
-  return { k: opts.noSuper ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health' };
+  return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
+    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health' };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -60,7 +61,31 @@ function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   return 2 * winChanceF(myDeck + ev.k * myCh, opDeck + ev.kOp * opCh) - 1;
 }
 // Value after a keep-model clash won by side w (0 = me) with +x; the winner Supers if it's worth it.
+// Super / Burst subgame after a clash won by side w (0 = me) with +x. S, B: Super used, Burst used.
+// Returns my value for given S, B (null = infeasible).
+function sbValue(st, w, x, cfg, ev, S, B) {
+  const price = cfg.superPrice || 0, bp = cfg.burstPrice, cap = cfg.chargeCap ?? Infinity;
+  const add = Math.min(x, cfg.supercap ?? Infinity), me = w === 0;
+  const Wd = me ? st.myDeck : st.opDeck, Wc = me ? st.myCh : st.opCh, Ld = me ? st.opDeck : st.myDeck, Lc = me ? st.opCh : st.myCh;
+  if (S && !(price && Wc >= price && (me ? ev.mySuper : ev.opSuper))) return null;
+  if (B && !(Lc >= bp && (me ? ev.opBurst : ev.myBurst))) return null;
+  const loss = B ? 1 : x + 1 + (S ? add : 0);
+  const wc = S ? Wc - price : Wc, lc = B ? Lc - bp : Math.min(cap, Lc + 1);
+  if (loss > Ld) return me ? 1 : -1;
+  return me ? stateValue(Wd, Ld - loss, wc, lc, ev) : stateValue(Ld - loss, Wd, lc, wc, ev);
+}
+// Value of the subgame for me, both sides choosing well in the rule's order.
+function burstGame(st, w, x, cfg, ev) {
+  const me = w === 0;
+  const winBest = (vs) => (me ? Math.max(...vs) : Math.min(...vs));
+  const losBest = (vs) => (me ? Math.min(...vs) : Math.max(...vs));
+  const opts = (vs) => vs.filter((u) => u !== null);
+  if (cfg.burstOrder === 'loser')
+    return losBest(opts([0, 1].map((B) => { const r = opts([0, 1].map((S) => sbValue(st, w, x, cfg, ev, S, B))); return r.length ? winBest(r) : null; })));
+  return winBest(opts([0, 1].map((S) => { const r = opts([0, 1].map((B) => sbValue(st, w, x, cfg, ev, S, B))); return r.length ? losBest(r) : null; })));
+}
 function keepValue(st, w, x, cfg, ev) {
+  if (cfg.burstPrice && cfg.bank === 'loserauto') return burstGame(st, w, x, cfg, ev);
   const price = cfg.superPrice || 0;
   const add = Math.min(x, cfg.supercap ?? Infinity);
   // loserauto: a loss also costs the played card, which goes to the loser's Charge (up to the cap).
@@ -497,9 +522,37 @@ function shuffleCopy(a, R) {
   return b;
 }
 
+// With Burst: decisions inside the subgame, the other side answering well.
+function stOf(v) { return { myDeck: v.myDeck, opDeck: v.opDeck, myCh: v.myCharge, opCh: v.opCharge }; }
+export function superValueBurst(v, ctx, opts = {}) {
+  const ev = evOf(v, opts), cfg = v.cfg, st = stOf(v);
+  const val = (S) => {
+    if (cfg.burstOrder === 'loser') return sbValue(st, 0, ctx.x, cfg, ev, S, 0); // asked only when no Burst came
+    const r = [0, 1].map((B) => sbValue(st, 0, ctx.x, cfg, ev, S, B)).filter((u) => u !== null);
+    return Math.min(...r);
+  };
+  const gap = ((val(1) - val(0)) / 2) * 100;
+  return { yes: gap > 0, gap };
+}
+export function burstValue(v, ctx, opts = {}) {
+  const ev = evOf(v, opts), cfg = v.cfg, st = stOf(v);
+  const val = (B) => {
+    if (cfg.burstOrder === 'loser') {
+      const r = [0, 1].map((S) => sbValue(st, 1, ctx.x, cfg, ev, S, B)).filter((u) => u !== null);
+      return Math.min(...r); // the winner then picks what's worst for me
+    }
+    // winner first: the Super is already decided (its Charge already spent, so add it back for the value)
+    const s2 = ctx.superUsed ? { ...st, opCh: st.opCh + (cfg.superPrice || 0) } : st;
+    return sbValue(s2, 1, ctx.x, cfg, ev, ctx.superUsed ? 1 : 0, B);
+  };
+  const gap = ((val(1) - val(0)) / 2) * 100;
+  return { yes: gap > 0, gap };
+}
+
 // Super or not? Compare the two outcomes directly (lethal exact, Charge valued at k).
 export function superValue(v, ctx, opts = {}) {
   const ev = evOf(v, opts), cfg = v.cfg;
+  if (cfg.burstPrice && cfg.bank === 'loserauto') return superValueBurst(v, ctx, opts);
   const auto = cfg.bank === 'loserauto', e = auto ? 1 : 0;
   const oc = v.opCharge + (auto && v.opCharge < (cfg.chargeCap ?? Infinity) ? 1 : 0);
   const no = ctx.dmgNo + e > v.opDeck ? 1 : stateValue(v.myDeck, v.opDeck - ctx.dmgNo - e, v.myCharge, oc, ev);
@@ -521,21 +574,29 @@ export function makeBot(kind, opts = {}) {
   for (const m of mods) if (/^ks[\d.]+$/.test(m)) o.ks = +m.slice(2); // Charge value when playing and Supering
   if (mods.includes('missbank')) o.missBank = true;
   if (mods.includes('threat')) o.kmode = 'threat';
+  if (mods.includes('noburst')) o.noBurst = true;
   const bot = makeBase(base, o);
   bot.kind = kind;
   if (base === 'random') {
     bot.bankDecide = (v, ctx, R) => R() < 0.5;
     bot.superDecide = (v, ctx, R) => R() < 0.5;
+    bot.burstDecide = (v, ctx, R) => R() < 0.5;
   } else if (base === 'thumb') {
     bot.bankDecide = (v, ctx) => {
       const kept = [...v.hand, ctx.card];
       const miss = TYPES.some((t) => !kept.some((h) => h.type === t));
       return miss && v.hand.some((h) => h.type === ctx.card.type) && v.myDeck >= 6;
     };
-    bot.superDecide = (v, ctx) => ctx.card.rank >= 5 || ctx.dmgYes > v.opDeck;
+    bot.superDecide = (v, ctx) => {
+      const good = ctx.card.rank >= 5 || ctx.dmgYes + (v.cfg.bank === 'loserauto' ? 1 : 0) > v.opDeck;
+      // with Burst (winner first): don't Super into a meter that can Burst
+      return good && !(v.cfg.burstPrice && (v.cfg.burstOrder || 'winner') === 'winner' && v.opCharge >= v.cfg.burstPrice);
+    };
+    bot.burstDecide = (v, ctx) => ctx.superUsed || ctx.winCard.rank >= 5; // Burst a Supered or heavy hit
   } else {
     bot.bankDecide = (v, ctx, R) => bankValue(v, ctx, R, o);
     bot.superDecide = (v, ctx) => superValue(v, ctx, o);
+    bot.burstDecide = (v, ctx) => burstValue(v, ctx, o);
   }
   if (mods.includes('missbank')) bot.bankDecide = (v, ctx) => {
     const kept = [...v.hand, ctx.card];
@@ -547,5 +608,7 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('alwaysbank')) bot.bankDecide = () => true;
   if (mods.includes('nosuper') || mods.includes('nospend')) bot.superDecide = () => false; // nospend: banks by value but never Supers
   if (mods.includes('alwayssuper')) bot.superDecide = () => true;
+  if (mods.includes('noburst')) bot.burstDecide = () => false;
+  if (mods.includes('alwaysburst')) bot.burstDecide = () => true;
   return bot;
 }

@@ -1,0 +1,1 @@
+reader+nosuper v reader: reader+nosuper wins 41.6% (±2.2), draws 0.0%, rounds 14.9, 2000 games; plays Strike/Throw/Armour — A 33% / 33% / 33%, B 33% / 34% / 33%; banks a game A 0.00, B 0.00; Supers A 0.00, B 0.78; Bursts A 1.01, B 0.68

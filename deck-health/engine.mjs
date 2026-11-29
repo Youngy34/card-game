@@ -389,6 +389,7 @@ function decide(bot, fn, v, ctx, R) {
   return typeof r === 'object' ? r : { yes: !!r };
 }
 function resolveKeep(g, bots, picks, res, entry, R, cfg) {
+  if (cfg.bank === 'loserauto' && cfg.burstPrice) return resolveBurst(g, bots, picks, res, entry, R, cfg);
   const w = res.w, l = 1 - w, W = g.players[w], L = g.players[l];
   const cW = picks[w].cards[0], cL = picks[l].cards[0];
   const x = picks[w].x;
@@ -444,6 +445,60 @@ function resolveKeep(g, bots, picks, res, entry, R, cfg) {
   }
   entry.banked = banked;
   for (const [i, c] of [[w, cW], [l, cL]]) if (!banked[i]) { g.players[i].hand.push(c); g.players[i].known.add(c.id); }
+  entry.charge = g.players.map((p) => p.charge.length);
+  entry.deckAfter = g.players.map((p) => p.deck.length);
+}
+
+// ---- Burst (29 Nov, afternoon): with loser Charge, the loser may spend cfg.burstPrice Charge to lose only
+// their played card (discarded, no +x). A Burst cancels a Super (whose Charge is still spent).
+// cfg.burstOrder 'winner' (default): the winner decides on a Super, then the loser on a Burst.
+// 'loser': the loser decides on a Burst first, then the winner on a Super (skipped after a Burst).
+function resolveBurst(g, bots, picks, res, entry, R, cfg) {
+  const w = res.w, l = 1 - w, W = g.players[w], L = g.players[l];
+  const cW = picks[w].cards[0], cL = picks[l].cards[0];
+  const x = picks[w].x, price = cfg.superPrice || 0, bp = cfg.burstPrice;
+  const add = Math.min(x, cfg.supercap ?? Infinity);
+  entry.decisions = [];
+  let sup = false, burst = false;
+  const canB = () => L.charge.length >= bp;
+  const askSuper = () => {
+    if (!(price && W.charge.length >= price)) return;
+    const ctx = { x, dmgNo: x, dmgYes: x + add, price, card: cW, burstOrder: cfg.burstOrder || 'winner' };
+    const d = decide(bots[w], 'superDecide', view(g, w), ctx, R);
+    entry.decisions.push({ kind: 'super', player: w, yes: d.yes, gap: d.gap, x, heavy: cW.rank >= 5, oppDeck: L.deck.length, oppCanBurst: canB(), full: W.charge.length >= (cfg.chargeCap ?? Infinity) });
+    if (d.yes) { W.discard.push(...W.charge.splice(0, price)); sup = true; }
+  };
+  const askBurst = () => {
+    if (!canB()) return;
+    const ctx = { x, add, superUsed: sup, card: cL, winCard: cW, burstOrder: cfg.burstOrder || 'winner', winnerCanSuper: !!(price && W.charge.length >= price) };
+    const d = decide(bots[l], 'burstDecide', view(g, l), ctx, R);
+    entry.decisions.push({ kind: 'burst', player: l, yes: d.yes, gap: d.gap, x, heavy: cW.rank >= 5, superUsed: sup, deck: L.deck.length });
+    if (d.yes) { L.discard.push(...L.charge.splice(0, bp)); burst = true; }
+  };
+  if ((cfg.burstOrder || 'winner') === 'loser') { askBurst(); if (!burst) askSuper(); } else { askSuper(); askBurst(); }
+  if (sup) entry.superUsed = { player: w, extra: add, x, burst, lethal: !burst && x + 1 <= L.deck.length && x + 1 + add > L.deck.length };
+  if (burst) entry.burst = { player: l, vsSuper: sup, saved: x + (sup ? add : 0) };
+  let dmg = 0;
+  if (!burst) {
+    dmg = sup ? x + add : x;
+    const nh = Math.min(dmg, L.hand.length);
+    if (nh > 0) {
+      const ds = bots[l].discard(view(g, l), nh, R);
+      if (ds.length !== nh) throw new Error('bad discard count');
+      for (const d of ds) {
+        const idx = L.hand.findIndex((c) => c.id === d.id);
+        if (idx < 0) throw new Error('discard not in hand');
+        L.hand.splice(idx, 1); L.known.delete(d.id); L.discard.push(d);
+      }
+      entry.discarded = ds;
+    }
+    for (let k = nh; k < dmg && L.deck.length; k++) L.discard.push(L.deck.pop());
+    if (cfg.chargeCap == null || L.charge.length < cfg.chargeCap) L.charge.push(cL);
+    else { L.discard.push(cL); entry.wasted = l; }
+  } else L.discard.push(cL);
+  W.hand.push(cW); W.known.add(cW.id);
+  entry.dmg = dmg + 1;
+  entry.banked = [false, false];
   entry.charge = g.players.map((p) => p.charge.length);
   entry.deckAfter = g.players.map((p) => p.deck.length);
 }

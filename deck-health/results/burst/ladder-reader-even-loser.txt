@@ -1,0 +1,7 @@
+random      v reader: 17.0% (±1.6), draws 0.0%, rounds 13.5, 2000 games; banks a game A 0.00, B 0.00; Supers A 0.52, B 0.74; Bursts A 0.91, B 0.38
+thumb       v reader: 30.0% (±2.0), draws 0.0%, rounds 13.6, 2000 games; banks a game A 0.00, B 0.00; Supers A 0.75, B 0.60; Bursts A 0.43, B 0.52
+onlyP       v reader: 1.5% (±0.5), draws 0.0%, rounds 11.8, 2000 games; banks a game A 0.00, B 0.00; Supers A 0.30, B 0.40; Bursts A 0.94, B 0.10
+onlyB       v reader: 1.8% (±0.6), draws 0.0%, rounds 11.9, 2000 games; banks a game A 0.00, B 0.00; Supers A 0.32, B 0.39; Bursts A 0.93, B 0.12
+onlyG       v reader: 1.7% (±0.6), draws 0.0%, rounds 11.9, 2000 games; banks a game A 0.00, B 0.00; Supers A 0.32, B 0.40; Bursts A 0.93, B 0.12
+heavy       v reader: 14.4% (±1.5), draws 0.0%, rounds 12.1, 2000 games; banks a game A 0.00, B 0.00; Supers A 0.94, B 0.50; Bursts A 0.56, B 0.29
+light       v reader: 16.2% (±1.6), draws 0.0%, rounds 14.7, 2000 games; banks a game A 0.00, B 0.00; Supers A 0.18, B 0.84; Bursts A 0.97, B 0.30

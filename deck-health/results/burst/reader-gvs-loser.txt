@@ -1,0 +1,21 @@
+reader mirror, 2000 games, deck sta1_even24 fa sta1_grappler24 fb sta1_striker24, keep on, bank loserauto, super 3, k 0.6, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 12.3, median 12, p10 10, p90 15, min 8, max 18
+  seat 1 wins 49.4% (±2.2), draws 0.0%
+  token decides 4.4% of clashes (0.54 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 3.1 on average
+  plays by weight: +0 NaN%, +1 NaN%, +2 NaN%
+  plays by type: P NaN%, B NaN%, G NaN%
+  P played while holding 2+ weights of it (9602): lightest 70.9%, heaviest 29.1%
+  B played while holding 2+ weights of it (7308): lightest 60.2%, heaviest 39.8%
+  G played while holding 2+ weights of it (7494): lightest 46.0%, heaviest 54.0%
+  hands missing a type at reveal 22.6%; opponent's known cards 0.77 a round on average
+  damage per decided clash 2.85; per decided game the loser lost 20.7 cards, the winner 14.4 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 36.8%
+  side A (sta1_grappler24) wins 48.4% (±2.2) over both seats
+  Supers 1.44 a game (taken at 68.2% of 4223 chances); on heavy cards 77.2%; by +x +1 2.3%, +2 79.7%, +3 18.0%; mean gap heavy 4.4, light -0.2
+  Supers that turned a survivable hit into a knock-out 10.0%; extra damage per Super 2.16; Charge held at round 5/10/15 2.15 / 1.40 / 1.46; unspent at the end 1.67 a player (winner 0.99, loser 2.34)
+  biggest single-clash loss 5.36 on average, max 7; games where one clash was 40%+ of the loser's clash losses 0.0%
+  Mark's test — Super: clearGood 17.2%, leanGood 39.3%, close 16.1%, leanBad 2.0%, clearBad 25.5% (4223)
+  Mark's test — Burst: clearGood 22.8%, leanGood 16.4%, close 16.6%, leanBad 23.2%, clearBad 21.0% (4072)
+  loser Charge: wasted to the cap 0.58 a player a game; first clash's winner wins the game 57.4%; Super taken on heavy wins 97.6% (2278), light wins 33.8% (1945), with a full meter 68.2% (4223); mean gap full 2.3, not full 0.0
+  Burst: 0.88 a game (0.0% against a Super), 1.97 cards saved each; Burst taken v a Supered hit 0.0% (0), v a plain heavy 84.7% (1081), v a plain light 28.5% (2991); Super taken when the loser could Burst 10.2% (244), could not 71.8% (3979); Supers cancelled by a Burst 0.00 a game

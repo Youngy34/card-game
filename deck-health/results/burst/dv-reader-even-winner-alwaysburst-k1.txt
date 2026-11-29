@@ -1,0 +1,1 @@
+reader+alwaysburst v reader: reader+alwaysburst wins 49.8% (±2.2), draws 0.0%, rounds 14.6, 2000 games; plays Strike/Throw/Armour — A 33% / 33% / 34%, B 33% / 33% / 33%; banks a game A 0.00, B 0.00; Supers A 0.09, B 0.37; Bursts A 1.38, B 0.50

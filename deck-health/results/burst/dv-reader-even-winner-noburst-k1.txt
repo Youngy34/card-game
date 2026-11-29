@@ -1,0 +1,1 @@
+reader+noburst v reader: reader+noburst wins 39.9% (±2.1), draws 0.0%, rounds 13.9, 2000 games; plays Strike/Throw/Armour — A 33% / 33% / 34%, B 34% / 33% / 33%; banks a game A 0.00, B 0.00; Supers A 0.27, B 0.16; Bursts A 0.00, B 0.56

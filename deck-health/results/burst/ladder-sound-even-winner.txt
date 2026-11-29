@@ -1,0 +1,2 @@
+random      v sound: 30.3% (±5.2), draws 0.0%, rounds 14.3, 300 games; banks a game A 0.00, B 0.00; Supers A 0.63, B 0.59; Bursts A 0.85, B 0.61
+thumb       v sound: 37.7% (±5.5), draws 0.0%, rounds 14.1, 300 games; banks a game A 0.00, B 0.00; Supers A 0.71, B 0.45; Bursts A 0.58, B 0.59

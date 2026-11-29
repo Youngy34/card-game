@@ -1,0 +1,1 @@
+sound+noburst v sound: sound+noburst wins 49.3% (±5.7), draws 0.0%, rounds 14.1, 300 games; plays Strike/Throw/Armour — A 33% / 34% / 32%, B 33% / 34% / 33%; banks a game A 0.00, B 0.00; Supers A 0.27, B 0.10; Bursts A 0.00, B 0.59

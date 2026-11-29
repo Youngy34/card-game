@@ -1,0 +1,1 @@
+sound+nosuper (sta1_grappler24) v sound (sta1_striker24): sound+nosuper wins 41.0% (±6.8), draws 0.0%, rounds 13.4, 200 games; plays Strike/Throw/Armour — A 32% / 30% / 38%, B 37% / 35% / 28%; banks a game A 0.00, B 0.00; Supers A 0.00, B 0.56; Bursts A 0.96, B 0.72

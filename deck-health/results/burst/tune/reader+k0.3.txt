@@ -1,0 +1,1 @@
+reader+k0.3 v reader: reader+k0.3 wins 46.2% (±2.2), draws 0.0%, rounds 13.7, 2000 games; plays Strike/Throw/Armour — A 33% / 33% / 33%, B 33% / 33% / 33%; banks a game A 0.00, B 0.00; Supers A 0.75, B 0.93; Bursts A 0.74, B 0.38

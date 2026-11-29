@@ -27,7 +27,9 @@ cfg.superPrice = +opt('--super', 0);
 if (opt('--supercap')) cfg.supercap = +opt('--supercap');
 cfg.k = +opt('--k', 0.4);
 if (opt('--kmode')) cfg.kmode = opt('--kmode');
-if (opt('--chargecap') != null) cfg.chargeCap = +opt('--chargecap'); // health (default) | threat
+if (opt('--chargecap') != null) cfg.chargeCap = +opt('--chargecap');
+if (opt('--burst')) cfg.burstPrice = +opt('--burst'); // Burst price (loserauto only)
+cfg.burstOrder = opt('--burstorder', 'winner'); // health (default) | threat
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));
 const cmd = pos[0] || 'mirror';
@@ -71,8 +73,9 @@ function vs(a, b, n, seed) {
     for (const g of gs) for (const e of g.log) {
       for (const d of e.decisions || []) if (d.kind === 'bank' && d.yes) ch[d.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].banks++;
       if (e.superUsed) ch[e.superUsed.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].supers++;
+      if (e.burst) ch[e.burst.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].bursts = (ch[e.burst.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].bursts || 0) + 1;
     }
-  const chs = cfg.keep && cfg.bank !== 'none' && cfg.superPrice ? `; banks a game A ${(ch[0].banks / tot).toFixed(2)}, B ${(ch[1].banks / tot).toFixed(2)}; Supers A ${(ch[0].supers / tot).toFixed(2)}, B ${(ch[1].supers / tot).toFixed(2)}` : '';
+  const chs = cfg.keep && cfg.bank !== 'none' && cfg.superPrice ? `; banks a game A ${(ch[0].banks / tot).toFixed(2)}, B ${(ch[1].banks / tot).toFixed(2)}; Supers A ${(ch[0].supers / tot).toFixed(2)}, B ${(ch[1].supers / tot).toFixed(2)}${cfg.burstPrice ? `; Bursts A ${((ch[0].bursts || 0) / tot).toFixed(2)}, B ${((ch[1].bursts || 0) / tot).toFixed(2)}` : ''}` : '';
   return { chs, a, b, win: (w + d / 2) / tot, draws: d / tot, rounds: rounds / tot, n: tot, mixA: mix(tp[0]), mixB: mix(tp[1]) };
 }
 
@@ -204,11 +207,22 @@ function autoStats(games) {
     const f = g.log.find((e) => e.res.w >= 0);
     if (f && g.winner >= 0) { firstN++; if (f.res.w === g.winner) firstWin++; }
   }
-  return `  loser Charge: wasted to the cap ${(wasted / n / 2).toFixed(2)} a player a game; first clash's winner wins the game ${pct(firstWin / Math.max(1, firstN))}; Super taken on heavy wins ${pct(heavyYes / Math.max(1, heavyOpp))} (${heavyOpp}), light wins ${pct(lightYes / Math.max(1, lightOpp))} (${lightOpp}), with a full meter ${pct(fullYes / Math.max(1, fullOpp))} (${fullOpp}); mean gap full ${(gapF.full[0] / Math.max(1, gapF.full[1])).toFixed(1)}, not full ${(gapF.notFull[0] / Math.max(1, gapF.notFull[1])).toFixed(1)}`;
+  let bursts = 0, burstVsSuper = 0, saved = 0, bOpp = { sup: [0, 0], heavy: [0, 0], light: [0, 0] }, sOpp = { can: [0, 0], cannot: [0, 0] }, supersBurst = 0;
+  for (const g of games) for (const e of g.log) {
+    if (e.burst) { bursts++; saved += e.burst.saved; if (e.burst.vsSuper) burstVsSuper++; }
+    if (e.superUsed && e.superUsed.burst) supersBurst++;
+    for (const d of e.decisions || []) {
+      if (d.kind === 'burst') { const k = d.superUsed ? 'sup' : d.heavy ? 'heavy' : 'light'; bOpp[k][1]++; if (d.yes) bOpp[k][0]++; }
+      if (d.kind === 'super' && d.oppCanBurst != null) { const k = d.oppCanBurst ? 'can' : 'cannot'; sOpp[k][1]++; if (d.yes) sOpp[k][0]++; }
+    }
+  }
+  const r = (a) => `${pct(a[0] / Math.max(1, a[1]))} (${a[1]})`;
+  const bl = cfg.burstPrice ? `\n  Burst: ${(bursts / n).toFixed(2)} a game (${pct(burstVsSuper / Math.max(1, bursts))} against a Super), ${(saved / Math.max(1, bursts)).toFixed(2)} cards saved each; Burst taken v a Supered hit ${r(bOpp.sup)}, v a plain heavy ${r(bOpp.heavy)}, v a plain light ${r(bOpp.light)}; Super taken when the loser could Burst ${r(sOpp.can)}, could not ${r(sOpp.cannot)}; Supers cancelled by a Burst ${(supersBurst / n).toFixed(2)} a game` : '';
+  return `  loser Charge: wasted to the cap ${(wasted / n / 2).toFixed(2)} a player a game; first clash's winner wins the game ${pct(firstWin / Math.max(1, firstN))}; Super taken on heavy wins ${pct(heavyYes / Math.max(1, heavyOpp))} (${heavyOpp}), light wins ${pct(lightYes / Math.max(1, lightOpp))} (${lightOpp}), with a full meter ${pct(fullYes / Math.max(1, fullOpp))} (${fullOpp}); mean gap full ${(gapF.full[0] / Math.max(1, gapF.full[1])).toFixed(1)}, not full ${(gapF.notFull[0] / Math.max(1, gapF.notFull[1])).toFixed(1)}${bl}`;
 }
 function chargeStats(games, mine) {
   const n = games.length;
-  const cls = { bank: {}, super: {}, all: {} };
+  const cls = { bank: {}, super: {}, burst: {}, all: {} };
   const add = (k, c) => { cls[k][c] = (cls[k][c] || 0) + 1; cls[k].n = (cls[k].n || 0) + 1; };
   let banks = 0, opp = { W: 0, L: 0 }, did = { W: 0, L: 0 }, miss = [0, 0], missOpp = [0, 0];
   let superKill = 0, supers = 0, superOpp = 0, superHeavy = 0, extra = 0, superLethal = 0, superByX = {};
@@ -233,6 +247,7 @@ function chargeStats(games, mine) {
         if (d.kind === 'bank') {
           opp[d.role]++; if (d.yes) did[d.role]++;
           missOpp[d.missing ? 1 : 0]++; if (d.yes) miss[d.missing ? 1 : 0]++; if (d.gap != null) { bankGap[d.missing ? 1 : 0] += d.gap; bg[d.role][0] += d.gap; bg[d.role][1]++; }
+        } else if (d.kind === 'burst') {
         } else {
           superOpp++;
           if (d.yes) { if (d.heavy) superHeavy++; superByX[d.x] = (superByX[d.x] || 0) + 1; }
@@ -256,6 +271,7 @@ function chargeStats(games, mine) {
   out.push(`  biggest single-clash loss ${(bigSum / n).toFixed(2)} on average, max ${bigMax}; games where one clash was 40%+ of the loser's clash losses ${pct(swing40 / n)}`);
   if (cfg.bank !== 'loserauto') out.push(`  Mark's test — bank: ${sh(cls.bank)}`);
   out.push(`  Mark's test — Super: ${sh(cls.super)}`);
+  if (cfg.burstPrice) out.push(`  Mark's test — Burst: ${sh(cls.burst)}`);
   if (cfg.bank !== 'loserauto') out.push(`  Mark's test — all: ${sh(cls.all)}`);
   return out.join('\n');
 }
