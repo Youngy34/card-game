@@ -1,0 +1,20 @@
+sound mirror, 600 games, deck draft27_even, keep off, bank none, super 0, k 0.4, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 13.7, median 14, p10 11, p90 16, min 7, max 19
+  seat 1 wins 46.8% (±4.0), draws 0.0%
+  token decides 17.1% of clashes (2.34 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 3.8 on average
+  plays by weight: +0 0.0%, +1 59.1%, +2 21.5%
+  plays by type: P 31.7%, B 32.7%, G 35.6%
+  P played while holding 2+ weights of it (3565): lightest 74.7%, heaviest 22.9%, middle 2.4%
+  B played while holding 2+ weights of it (3749): lightest 77.2%, heaviest 19.4%, middle 3.4%
+  G played while holding 2+ weights of it (4003): lightest 77.0%, heaviest 20.1%, middle 2.8%
+  hands missing a type at reveal 22.0%; opponent's known cards 0.92 a round on average
+  damage per decided clash 2.63; per decided game the loser lost 21.4 cards, the winner 14.6 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 42.0%
+  momentum: plays basic 71.6%, mid 13.2%, committed 15.2%; burnouts 0.00 a game (a player who burned out won 0.0% of 0); ties decided by the marker 17.1% of clashes; same type 33.5%; mean |marker| 1.84; knockdowns 0.00, absorbs 0.00 a game; overshoots 1.36 a game (2.60 cards); marker at an end 23.6% of clashes
+
+  zones: middle 54.3% of clashes; boosted wins 0.0%; plays costing 1+ 28.4%; type mix — middle S 31.6% / T 32.7% / A 35.8% (8920); end with room S 31.5% / T 33.3% / A 35.2% (3748); end in debt S 32.2% / T 32.2% / A 35.6% (3748)
+  committed share by marker before the clash (your side +): -4: 23.3%, -3: 21.1%, -2: 20.2%, -1: 19.5%, 0: 8.1%, +1: 17.1%, +2: 18.8%, +3: 13.1%, +4: 19.9%
+  swing: games where one clash (incl. a cash) was 40%+ of the loser's clash losses 0.0%; clashes costing the loser 5+ cards 3.0%; biggest clash loss in a game 4.46 on average
+  stagger: built 2.01 per player a game; cashes 0.99 a game (1.32 cards each; 0.33 of built cards cashed); clears 1.30 a game (1.36 each; 0.44 of built cleared); cash sizes 1: 439, 2: 125, 3: 33; cashes of 3+ 0.4% of decided clashes; games where someone reached the cap 21.2%; stagger cards drawn from the pile 0.26 a game
+  type mix by stagger (2+ = loaded): neither S 31.0% / T 33.1% / A 35.9% (14206); opponent loaded S 37.5% / T 29.4% / A 33.1% (1037); I'm loaded S 35.1% / T 30.7% / A 34.2% (1037); both S 37.5% / T 29.4% / A 33.1% (136)

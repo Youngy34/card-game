@@ -1,0 +1,19 @@
+reader mirror, 4000 games, deck draft27_even fa draft27_grappler fb draft27_striker, keep off, bank none, super 0, k 0.4, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 13.8, median 14, p10 12, p90 16, min 9, max 18
+  seat 1 wins 49.7% (±1.5), draws 0.0%
+  token decides 16.7% of clashes (2.29 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 3.1 on average
+  plays by weight: +0 0.0%, +1 51.3%, +2 25.7%
+  plays by type: P 33.7%, B 32.8%, G 33.4%
+  P played while holding 2+ weights of it (23225): lightest 79.8%, heaviest 18.3%, middle 1.9%
+  B played while holding 2+ weights of it (22848): lightest 79.8%, heaviest 18.4%, middle 1.8%
+  G played while holding 2+ weights of it (22959): lightest 78.3%, heaviest 19.7%, middle 2.0%
+  hands missing a type at reveal 21.3%; opponent's known cards 0.77 a round on average
+  damage per decided clash 2.79; per decided game the loser lost 22.4 cards, the winner 15.9 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 40.6%
+  side A (draft27_grappler) wins 50.9% (±1.5) over both seats
+  momentum: plays basic 61.0%, mid 23.8%, committed 15.2%; burnouts 0.00 a game (a player who burned out won 0.0% of 0); ties decided by the marker 16.7% of clashes; same type 29.9%; mean |marker| 1.88; knockdowns 0.00, absorbs 0.00 a game; overshoots 1.42 a game (2.41 cards); marker at an end 23.1% of clashes
+
+  zones: middle 53.1% of clashes; boosted wins 0.0%; plays costing 1+ 39.0%; type mix — middle S 33.9% / T 32.6% / A 33.5% (58392); end with room S 33.8% / T 32.5% / A 33.8% (25824); end in debt S 33.2% / T 33.7% / A 33.0% (25824)
+  committed share by marker before the clash (your side +): -4: 23.3%, -3: 22.6%, -2: 20.0%, -1: 16.8%, 0: 6.9%, +1: 17.0%, +2: 16.6%, +3: 16.9%, +4: 19.1%
+  swing: games where one clash (incl. a cash) was 40%+ of the loser's clash losses 0.0%; clashes costing the loser 5+ cards 0.0%; biggest clash loss in a game 3.98 on average

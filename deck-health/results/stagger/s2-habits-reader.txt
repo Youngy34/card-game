@@ -1,0 +1,4 @@
+reader+throwload v reader: 51.9% (±1.5), draws 0.0%, rounds 13.3, 4000 games
+reader+armourload v reader: 49.9% (±1.5), draws 0.0%, rounds 13.5, 4000 games
+thumb+throwload v reader: 35.3% (±1.5), draws 0.0%, rounds 13.1, 4000 games
+thumb+armourload v reader: 37.7% (±1.5), draws 0.0%, rounds 13.2, 4000 games

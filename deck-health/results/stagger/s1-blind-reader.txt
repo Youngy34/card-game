@@ -1,0 +1,1 @@
+reader+nostagger v reader: reader+nostagger wins 45.9% (±1.5), draws 0.0%, rounds 13.5, 4000 games; plays Strike/Throw/Armour — A 31% / 32% / 37%, B 34% / 33% / 34%

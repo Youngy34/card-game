@@ -1,0 +1,1 @@
+reader+nostagger v sound: reader+nostagger wins 50.2% (±4.0), draws 0.0%, rounds 13.7, 600 games; plays Strike/Throw/Armour — A 31% / 36% / 33%, B 32% / 33% / 35%

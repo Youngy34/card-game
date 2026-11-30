@@ -1,0 +1,2 @@
+reader+throwload v sound: 50.5% (±4.0), draws 0.0%, rounds 13.2, 600 games
+reader+armourload v sound: 49.8% (±4.0), draws 0.0%, rounds 13.3, 600 games
