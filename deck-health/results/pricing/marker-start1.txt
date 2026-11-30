@@ -1,0 +1,1 @@
+reader (probe_base) v reader: reader wins 64.3% (±1.5), draws 0.0%, rounds 13.6, 4000 games; plays Strike/Throw/Armour — A 32% / 34% / 33%, B 33% / 34% / 33%

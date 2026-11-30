@@ -335,3 +335,22 @@ Mark's rule: spending past your end costs one card per step over (hand, then dec
 
 - Grappler v Striker: Reader 49.2%, Sound 53.3% ±4 (600). Habits: one type 0.5–0.6%, always heaviest 2.5%. Reading worth about 12 points. Reader v Sound 52%.
 - Committed share by marker: low everywhere (3–8%) except deep in debt (−3/−4: 12–13% Reader, 20–24% Sound).
+
+## Pricing probes (30 Nov 2026) — `results/pricing/`, decks `probe_*`
+
+Reader v Reader, 2,000 games a seat, overshoot rules (`--momentum --overshoot --km 0.08`). Side A's deck (or start) has one change; side A's win rate:
+
+| Change for side A | Ties on the marker | Ties on an alternating token (`--tie token`) |
+|---|---|---|
+| none | 50.6% | 48.3% |
+| starts 1 / 2 / 4 steps up the track | 64.3 / 71.0 / 80.0% | 52.7 / 54.5 / 63.7% |
+| basics +1 hit | 72.3% | 74.5% |
+| basics 1 faster | 67.5% | 66.5% |
+| mids +1 hit | 68.0% | 74.4% |
+| mids 1 faster | 54.6% | 64.1% |
+| committed cost 2 (not 3) | 55.6% | 58.1% |
+| committed 1 faster | 51.6% | 55.3% |
+| committed without their effect | 48.0% | 47.8% |
+
+- Ties on the marker make its side sticky: if both play cheap, it never moves, and the side it favours wins every identical-card mirror. One step is worth about 14 points. With token ties a step is worth about 2–3 points.
+- Also: a double knock-out after an overshoot now goes against the player who overshot.

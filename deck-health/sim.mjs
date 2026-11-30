@@ -31,7 +31,7 @@ if (opt('--chargecap') != null) cfg.chargeCap = +opt('--chargecap');
 if (opt('--burst')) cfg.burstPrice = +opt('--burst'); // Burst price (loserauto only)
 cfg.burstOrder = opt('--burstorder', 'winner');
 // Momentum track (30 Nov): --momentum [--track 4] [--km 0.02 --bp 0.1 --kd 0.03]
-if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); if (args.includes('--overshoot')) cfg.overshoot = true; } // health (default) | threat
+if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); if (args.includes('--overshoot')) cfg.overshoot = true; if (opt('--tie')) cfg.tieRule = opt('--tie'); } // health (default) | threat
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));
 const cmd = pos[0] || 'mirror';
@@ -50,6 +50,7 @@ function run(kindA, kindB, n, seed, seat = 0) {
     const sa = DECKS[FA || deckName], sb = DECKS[FB || deckName];
     c.specs = seat === 0 ? [sa, sb] : [sb, sa];
   }
+  if (opt('--startA')) c.startMarker = (seat === 0 ? 1 : -1) * +opt('--startA'); // side A starts with this much room
   for (let k = 0; k < n; k++) {
     const bots = seat === 0 ? [makeBot(kindA), makeBot(kindB)] : [makeBot(kindB), makeBot(kindA)];
     games.push(playGame(spec, bots, R, c));

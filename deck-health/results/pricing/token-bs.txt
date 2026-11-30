@@ -1,0 +1,1 @@
+reader (probe_bs) v reader: reader wins 66.5% (±1.5), draws 0.0%, rounds 13.5, 4000 games; plays Strike/Throw/Armour — A 32% / 35% / 33%, B 32% / 34% / 33%

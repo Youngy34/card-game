@@ -26,7 +26,26 @@ function momDeck(lean) {
     return [...Array(3).fill([t, 2, 1, 0, null]), ...Array(nM).fill([t, 3, 2, 1, null]), ...Array(nC).fill([t, 4, 3, 3, eff[t]])];
   });
 }
+// Custom momentum decks for pricing: classes [{n, speed, x, cost, eff}] per type (eff applied to all types if 'all', else by type).
+export function momCustom(classes, lean = null, leanClass = null) {
+  const effOf = { P: null, B: 'knock', G: 'absorb' };
+  return ['P', 'B', 'G'].flatMap((t) => classes.flatMap((c, k) => {
+    const n = c.n + (lean === t && leanClass != null ? (k === leanClass ? 1 : k === leanClass - 1 ? -1 : 0) : 0);
+    const eff = c.eff === 'type' ? effOf[t] : c.eff || null;
+    return Array(n).fill([t, c.speed, c.x, c.cost, eff]);
+  }));
+}
+const MB = { n: 3, speed: 2, x: 1, cost: 0 }, MM = { n: 3, speed: 3, x: 2, cost: 1 }, MC = { n: 2, speed: 4, x: 3, cost: 3, eff: 'type' };
 export const DECKS = {
+  // pricing probes (30 Nov): one change to the momentum deck each
+  probe_base: { tri: momCustom([MB, MM, MC]) },
+  probe_bx: { tri: momCustom([{ ...MB, x: 2 }, MM, MC]) },
+  probe_bs: { tri: momCustom([{ ...MB, speed: 1 }, MM, MC]) },
+  probe_mx: { tri: momCustom([MB, { ...MM, x: 3 }, MC]) },
+  probe_ms: { tri: momCustom([MB, { ...MM, speed: 2 }, MC]) },
+  probe_cc2: { tri: momCustom([MB, MM, { ...MC, cost: 2 }]) },
+  probe_cnoeff: { tri: momCustom([MB, MM, { ...MC, eff: null }]) },
+  probe_cs: { tri: momCustom([MB, MM, { ...MC, speed: 3 }]) },
   // v0: Pressure = clubs A–8, Break = spades 8–K, Guard = hearts A–3 and 5–7.
   v0: { P: [1, 2, 3, 4, 5, 6, 7, 8], B: [8, 9, 10, 11, 12, 13], G: [1, 2, 3, 5, 6, 7] },
   // Strike v1: every card an attack (Speed, Power, Guard). Families: P = Strike, B = Break, G = Guard.
@@ -242,7 +261,7 @@ export function newGame(spec, R, cfg = {}) {
   });
   return { players, spec, cfg, handSize: hand, round: 0, decklist: makeDecklist(specs[0], cfg),
     decklists: specs.map((sp) => makeDecklist(sp, cfg)), token: R() < 0.5 ? 0 : 1,
-    marker: 0, burnt: [0, 0], knocked: [0, 0], lastLoser: null };
+    marker: cfg.startMarker || 0, burnt: [0, 0], knocked: [0, 0], lastLoser: null };
 }
 
 // What player i can see.
@@ -286,6 +305,7 @@ export function playGame(spec, bots, R, cfg = {}) {
     const out = g.players.map((p, i) => need[i] > p.deck.length);
     if (out[0] || out[1]) {
       let winner = out[0] && out[1] ? -1 : out[0] ? 1 : 0;
+      if (winner === -1 && cfg.overshoot && log.length) { const o = log[log.length - 1].mom?.overshoot; if (o && (o[0] > 0) !== (o[1] > 0)) winner = o[0] > 0 ? 1 : 0; }
       if (winner === -1 && cfg.fasterWins && log.length) {
         const f = log[log.length - 1].res.first;
         if (f === 0 || f === 1) winner = f;
@@ -304,7 +324,7 @@ export function playGame(spec, bots, R, cfg = {}) {
     let mom = null;
     if (cfg.momentum) mom = momentumPay(g, picks, cfg);
     const res = clash(picks[0], picks[1], g.players[0].discard.length, g.players[1].discard.length, cfg, mom ? mom.tieTo : g.token);
-    if (res.tokenUsed && !cfg.momentum) g.token = 1 - g.token;
+    if (res.tokenUsed && (!cfg.momentum || cfg.tieRule === 'token')) g.token = 1 - g.token;
     const entry = {
       round: g.round,
       picks,
@@ -545,7 +565,8 @@ function momentumPay(g, picks, cfg) {
   const burnNow = cfg.overshoot ? [false, false] : [m < -L, m > L];
   m = Math.max(-L, Math.min(L, m));
   g.marker = m;
-  const tieTo = m > 0 ? 0 : m < 0 ? 1 : g.lastLoser != null ? g.lastLoser : g.token;
+  // tie rule: 'marker' (default) — the side the marker favours; 'token' — an alternating token (passes when used)
+  const tieTo = cfg.tieRule === 'token' ? g.token : m > 0 ? 0 : m < 0 ? 1 : g.lastLoser != null ? g.lastLoser : g.token;
   return { cost, before, after: m, burnNow, overshoot, tieTo, burntActive: g.burnt.slice(), knockedActive: g.knocked.slice() };
 }
 function momentumAfter(g, picks, res, entry, cfg, bots, R) {

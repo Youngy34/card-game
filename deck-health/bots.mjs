@@ -115,7 +115,7 @@ function momentumValue(v, a, b, cfg, ev) {
   const oMe = ov ? Math.max(0, -L - raw) : 0, oOp = ov ? Math.max(0, raw - L) : 0; // overshoot costs cards
   const burnMe = !ov && raw < -L, burnOp = !ov && raw > L;
   let m = Math.max(-L, Math.min(L, raw));
-  const tie = m > 0 ? 0 : m < 0 ? 1 : v.lastLoserMe == null ? (v.myToken ? 0 : 1) : v.lastLoserMe ? 0 : 1;
+  const tie = cfg.tieRule === 'token' ? (v.myToken ? 0 : 1) : m > 0 ? 0 : m < 0 ? 1 : v.lastLoserMe == null ? (v.myToken ? 0 : 1) : v.lastLoserMe ? 0 : 1;
   const r = clash(A, B, 0, 0, { token: true, heal: false }, tie);
   const W = r.w === 0 ? A : B, loss = 1 + W.x;
   const myLoss = (r.w === 1 ? loss : 0) + oMe, opLoss = (r.w === 0 ? loss : 0) + oOp;
