@@ -31,7 +31,7 @@ if (opt('--chargecap') != null) cfg.chargeCap = +opt('--chargecap');
 if (opt('--burst')) cfg.burstPrice = +opt('--burst'); // Burst price (loserauto only)
 cfg.burstOrder = opt('--burstorder', 'winner');
 // Momentum track (30 Nov): --momentum [--track 4] [--km 0.02 --bp 0.1 --kd 0.03]
-if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); if (args.includes('--overshoot')) cfg.overshoot = true; if (opt('--tie')) cfg.tieRule = opt('--tie'); if (args.includes('--zones')) cfg.zones = true; } // health (default) | threat
+if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); if (args.includes('--overshoot')) cfg.overshoot = true; if (opt('--tie')) cfg.tieRule = opt('--tie'); if (args.includes('--zones')) cfg.zones = true; if (args.includes('--stagger')) { cfg.stagger = true; if (opt('--stagcap') != null) cfg.stagCap = +opt('--stagcap'); if (opt('--sv') != null) cfg.sv = +opt('--sv'); } } // health (default) | threat
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));
 const cmd = pos[0] || 'mirror';
@@ -187,6 +187,7 @@ function mirrorStats(kind, n, seed) {
   }
   if (cfg.keep) out.push(chargeStats(games, () => true));
   if (cfg.momentum) out.push(momStats(games));
+  if (cfg.momentum) out.push(stagStats(games));
   if (cfg.bank === 'loserauto') out.push(autoStats(games));
   return out.join('\n');
 }
@@ -241,6 +242,46 @@ function momStats(games) {
   return `  momentum: plays basic ${pc(byCost[0])}, mid ${pc(byCost[1])}, committed ${pc(byCost[3])}; burnouts ${(burn / n).toFixed(2)} a game (a player who burned out won ${pct(burnWinner / Math.max(1, burnGames))} of ${burnGames}); ties decided by the marker ${pct(tieM / clashes)} of clashes; same type ${pct(sameType / clashes)}; mean |marker| ${(absM / clashes).toFixed(2)}; knockdowns ${(knocks / n).toFixed(2)}, absorbs ${(absorbs / n).toFixed(2)} a game; overshoots ${(ovEv / n).toFixed(2)} a game (${(ovCards / n).toFixed(2)} cards); marker at an end ${pct(atEnd / clashes)} of clashes
 ${zl}
   committed share by marker before the clash (your side +): ${Object.keys(commitAt).map(Number).sort((a, b) => a - b).map((k) => `${k > 0 ? '+' : ''}${k}: ${pct(commitAt[k][0] / commitAt[k][1])}`).join(', ')}`;
+}
+// Stagger stats (30 Nov). Also run on no-stagger arms for the swing and loss figures.
+function stagStats(games) {
+  const n = games.length;
+  let builds = 0, cashes = 0, cashCards = 0, clears = 0, clearCards = 0, capGames = 0, drawn = 0, cash3 = 0, wins = 0, swing40 = 0, decided = 0;
+  let built = 0, big5 = 0, bigSum = 0;
+  const cashSize = {};
+  // type mix by stagger state before the clash, from each player's side: neither / they're loaded (2+) / I'm loaded / both
+  const st = {}; const add = (k, t) => { const r = (st[k] ||= { P: 0, B: 0, G: 0, n: 0 }); r[t]++; r.n++; };
+  for (const g of games) {
+    let capHit = false;
+    const taken = [0, 0], biggest = [0, 0];
+    for (const e of g.log) {
+      if (e.res.w >= 0) wins++;
+      if (e.stagBefore) for (let i = 0; i < 2; i++) {
+        const me = e.stagBefore[i] >= 2, op = e.stagBefore[1 - i] >= 2;
+        add(me && op ? 'both' : me ? 'meLoaded' : op ? 'opLoaded' : 'neither', e.picks[i].type);
+      }
+      let lossL = 0;
+      if (e.res.w >= 0) { const l = 1 - e.res.w; lossL = e.res.dmg[l]; }
+      const s = e.stag;
+      if (s) {
+        if (s.build) { builds++; built++; }
+        if (s.cash) { cashes++; cashCards += s.cash; cashSize[s.cash] = (cashSize[s.cash] || 0) + 1; if (s.cash >= 3) cash3++; lossL += s.cash; }
+        if (s.clear) { clears++; clearCards += s.clear; }
+        if (s.after && cfg.stagCap != null && s.after.some((x) => x >= cfg.stagCap)) capHit = true;
+      }
+      if (e.res.w >= 0) { const l = 1 - e.res.w; taken[l] += lossL; biggest[l] = Math.max(biggest[l], lossL); if (lossL >= 5) big5++; }
+    }
+    bigSum += Math.max(biggest[0], biggest[1]);
+    if (capHit) capGames++;
+    drawn += (g.g.players[0].stagDrawn || 0) + (g.g.players[1].stagDrawn || 0);
+    if (g.winner >= 0) { decided++; const L = 1 - g.winner; if (taken[L] > 0 && biggest[L] >= 0.4 * taken[L]) swing40++; }
+  }
+  const sh = (r) => r ? ['P', 'B', 'G'].map((t) => ({ P: 'S', B: 'T', G: 'A' }[t] + ' ' + pct(r[t] / r.n))).join(' / ') + ` (${r.n})` : 'none';
+  const head = `  swing: games where one clash (incl. a cash) was 40%+ of the loser's clash losses ${pct(swing40 / Math.max(1, decided))}; clashes costing the loser 5+ cards ${pct(big5 / Math.max(1, wins))}; biggest clash loss in a game ${(bigSum / n).toFixed(2)} on average`;
+  if (!cfg.stagger) return head;
+  return `${head}
+  stagger: built ${(builds / n / 2).toFixed(2)} per player a game; cashes ${(cashes / n).toFixed(2)} a game (${(cashCards / Math.max(1, cashes)).toFixed(2)} cards each; ${(cashCards / Math.max(1, built)).toFixed(2)} of built cards cashed); clears ${(clears / n).toFixed(2)} a game (${(clearCards / Math.max(1, clears)).toFixed(2)} each; ${(clearCards / Math.max(1, built)).toFixed(2)} of built cleared); cash sizes ${Object.entries(cashSize).map(([k, c]) => k + ': ' + c).join(', ')}; cashes of 3+ ${pct(cash3 / Math.max(1, wins))} of decided clashes; games where someone reached the cap ${pct(capGames / n)}; stagger cards drawn from the pile ${(drawn / n).toFixed(2)} a game
+  type mix by stagger (2+ = loaded): neither ${sh(st.neither)}; opponent loaded ${sh(st.opLoaded)}; I'm loaded ${sh(st.meLoaded)}; both ${sh(st.both)}`;
 }
 function autoStats(games) {
   const n = games.length;

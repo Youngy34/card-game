@@ -276,7 +276,7 @@ export function newGame(spec, R, cfg = {}) {
   const specs = cfg.specs || [spec, spec];
   const players = [0, 1].map((i) => {
     const deck = shuffle(makeDecklist(specs[i], cfg), R);
-    const p = { deck, hand: [], known: new Set(), discard: [], healedBottom: [], played: [], charge: [] };
+    const p = { deck, hand: [], known: new Set(), discard: [], healedBottom: [], played: [], charge: [], stag: [] };
     for (let i = 0; i < hand; i++) p.hand.push(p.deck.pop());
     return p;
   });
@@ -308,6 +308,7 @@ export function view(g, i) {
     marker: i === 0 ? g.marker : -g.marker, myBurnt: g.burnt[i], opBurnt: g.burnt[1 - i], myKnocked: g.knocked[i], opKnocked: g.knocked[1 - i],
     lastLoserMe: g.lastLoser == null ? null : g.lastLoser === i,
     myCharge: me.charge.length, opCharge: op.charge.length, // Charge piles are face up
+    myStag: me.stag.length, opStag: op.stag.length, // stagger piles (face down; counts are public)
     myChargeCards: me.charge.slice(), opChargeCards: op.charge.slice(),
     _opHand: op.hand.slice(), // hidden: only the 'cheat' diagnostic bot reads this
     cfg: g.cfg,
@@ -323,7 +324,8 @@ export function playGame(spec, bots, R, cfg = {}) {
   while (g.round < cap) {
     // Draw step.
     const need = g.players.map((p) => g.handSize - p.hand.length);
-    const out = g.players.map((p, i) => need[i] > p.deck.length);
+    // stagger (30 Nov): stagger cards are still health — if your deck runs out, you draw from your stagger pile
+    const out = g.players.map((p, i) => need[i] > p.deck.length + (cfg.stagger ? p.stag.length : 0));
     if (out[0] || out[1]) {
       let winner = out[0] && out[1] ? -1 : out[0] ? 1 : 0;
       if (winner === -1 && cfg.overshoot && log.length) { const o = log[log.length - 1].mom?.overshoot; if (o && (o[0] > 0) !== (o[1] > 0)) winner = o[0] > 0 ? 1 : 0; }
@@ -334,7 +336,10 @@ export function playGame(spec, bots, R, cfg = {}) {
       return { winner, rounds: g.round, log, g };
     }
     g.players.forEach((p, i) => {
-      for (let k = 0; k < need[i]; k++) p.hand.push(p.deck.pop());
+      for (let k = 0; k < need[i]; k++) {
+        if (p.deck.length) p.hand.push(p.deck.pop());
+        else { p.hand.push(p.stag.pop()); p.stagDrawn = (p.stagDrawn || 0) + 1; }
+      }
     });
     g.round++;
     const views = [view(g, 0), view(g, 1)];
@@ -355,7 +360,8 @@ export function playGame(spec, bots, R, cfg = {}) {
       picks: shown,
       hands: views.map((v) => v.hand),
       res,
-      deckBefore: g.players.map((p) => p.deck.length),
+      deckBefore: g.players.map((p) => p.deck.length + p.stag.length), // health (stagger cards count)
+      stagBefore: g.players.map((p) => p.stag.length),
       missing,
       opKnownCount: views.map((v) => v.opKnown.length),
       mom,
@@ -436,6 +442,7 @@ export function playGame(spec, bots, R, cfg = {}) {
         W.deck.unshift(hc); // bottom of deck (deck top = end of array)
         entry.healed = hc;
       }
+      if (cfg.stagger) staggerAfter(g, picks, res, entry, cfg);
       if (cfg.momentum) momentumAfter(g, picks, res, entry, cfg, bots, R);
     }
     log.push(entry);
@@ -618,4 +625,19 @@ function momentumAfter(g, picks, res, entry, cfg, bots, R) {
   mom.tieByMarker = !!res.tokenUsed;
   mom.end = g.marker;
   mom.eff = eff;
+}
+
+// ---- stagger (Mark, 30 Nov) ---------------------------------------------------------------------
+// Win only, after the normal loss. Strike wins: the loser moves the top card of their deck to their stagger
+// pile (face down; up to cfg.stagCap). Throw wins: the loser discards their whole stagger pile. Armour wins:
+// the winner puts their stagger pile on the bottom of their deck. Stagger cards still count as health.
+function staggerAfter(g, picks, res, entry, cfg) {
+  const w = res.w, l = 1 - w, W = g.players[w], L = g.players[l], t = picks[w].type;
+  const cap = cfg.stagCap ?? Infinity;
+  const s = { build: 0, cash: 0, clear: 0, who: null };
+  if (t === 'P' && L.stag.length < cap && L.deck.length) { L.stag.push(L.deck.pop()); s.build = 1; s.who = l; }
+  if (t === 'B' && L.stag.length) { s.cash = L.stag.length; s.who = l; L.discard.push(...L.stag); L.stag = []; }
+  if (t === 'G' && W.stag.length) { s.clear = W.stag.length; s.who = w; W.deck.unshift(...W.stag); W.stag = []; }
+  s.after = g.players.map((p) => p.stag.length);
+  entry.stag = s;
 }

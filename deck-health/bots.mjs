@@ -51,7 +51,7 @@ export function winChanceF(me, op) {
 export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
   return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
-    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd };
+    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -107,6 +107,9 @@ function keepValue(st, w, x, cfg, ev) {
 }
 
 // Value (−1..1) for me of a clash between my card a and their card b.
+// Stagger (cfg.stagger): health is deck + stagger pile; each stagger card on a player is valued as a threat of
+// cfg.sv (default 0.6) of a card against them. A bot that ignores stagger (cfg.stagger off in its view) still
+// counts its stagger cards as health.
 function momentumValue(v, a, b, cfg, ev) {
   const A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b, L = cfg.track || 4;
   const km = ev.km ?? cfg.km ?? 0.02, bp = ev.bp ?? cfg.bp ?? 0.1, kd = ev.kd ?? cfg.kd ?? 0.03;
@@ -120,14 +123,23 @@ function momentumValue(v, a, b, cfg, ev) {
   const W = r.w === 0 ? A : B;
   let loss = 1 + W.x;
   if (cfg.zones) { const zb = zoneBoost(v.marker); if (W.type === zb[r.w]) loss++; } // zones read before the reveal (my side = index 0)
-  const myLoss = (r.w === 1 ? loss : 0) + oMe, opLoss = (r.w === 0 ? loss : 0) + oOp;
-  const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
+  let myLoss = (r.w === 1 ? loss : 0) + oMe, opLoss = (r.w === 0 ? loss : 0) + oOp;
+  let myS = v.myStag || 0, opS = v.opStag || 0;
+  const myH = v.myDeck + myS, opH = v.opDeck + opS;
+  if (cfg.stagger) {
+    const cap = cfg.stagCap ?? Infinity, meW = r.w === 0;
+    if (W.type === 'P') { if (meW) { if (opS < cap && v.opDeck > 0) opS++; } else if (myS < cap && v.myDeck > 0) myS++; }
+    if (W.type === 'B') { if (meW) { opLoss += opS; opS = 0; } else { myLoss += myS; myS = 0; } }
+    if (W.type === 'G') { if (meW) myS = 0; else opS = 0; }
+  }
+  const meOut = myLoss > myH, opOut = opLoss > opH;
   if (meOut && opOut) return 0;
   if (opOut) return 1;
   if (meOut) return -1;
   if (W.eff === 'absorb') m = Math.max(-L, Math.min(L, m + (r.w === 0 ? 1 : -1)));
   if (!ov && (v.myBurnt || v.opBurnt)) m = 0;
-  let val = 2 * winChance(v.myDeck - myLoss, v.opDeck - opLoss) - 1;
+  const sv = cfg.stagger ? (ev.sv ?? cfg.sv ?? 0.6) : 0;
+  let val = 2 * winChanceF(myH - myLoss - sv * myS, opH - opLoss - sv * opS) - 1;
   val += km * m - bp * burnMe + bp * burnOp;
   if (W.eff === 'knock') val += r.w === 0 ? kd : -kd;
   return val;
@@ -605,6 +617,7 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('threat')) o.kmode = 'threat';
   for (const m of mods) { if (/^km[\d.]+$/.test(m)) o.km = +m.slice(2); if (/^bp[\d.]+$/.test(m)) o.bp = +m.slice(2); }
   if (mods.includes('noburst')) o.noBurst = true;
+  for (const m of mods) if (/^sv[\d.]+$/.test(m)) o.sv = +m.slice(2); // value of a stagger card (threat)
   const bot = makeBase(base, o);
   bot.kind = kind;
   // Momentum track: rules of thumb (random type; commit with room, play cheap when low), always cheapest, always dearest.
@@ -661,5 +674,12 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('alwaysburst')) bot.burstDecide = () => true;
   // nozones: chooses as if the track zones didn't exist (the bonuses still apply when it wins)
   if (mods.includes('nozones')) { const ch = bot.choose; bot.choose = (v, R) => ch({ ...v, cfg: { ...v.cfg, zones: false } }, R); }
+  // nostagger: chooses as if stagger didn't exist (counts its stagger cards as health; the effects still happen)
+  if (mods.includes('nostagger')) { const ch = bot.choose; bot.choose = (v, R) => ch({ ...v, cfg: { ...v.cfg, stagger: false } }, R); }
+  // Habits (stagger): throwload — always a Throw when the opponent has 2+ stagger (if held);
+  // armourload — always an Armour when you have 2+ stagger (if held). Otherwise the base bot's choice.
+  const habit = (t, cond) => { const ch = bot.choose; bot.choose = (v, R) => { const h = v.hand.filter((c) => c.type === t); return cond(v) && h.length ? ch({ ...v, hand: h }, R) : ch(v, R); }; };
+  if (mods.includes('throwload')) habit('B', (v) => (v.opStag || 0) >= 2);
+  if (mods.includes('armourload')) habit('G', (v) => (v.myStag || 0) >= 2);
   return bot;
 }
