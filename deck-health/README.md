@@ -294,3 +294,22 @@ A playable page for the current Branch B rules (automatic loser Charge, Super, B
 - `test.mjs`: `node deck-health/app/test.mjs hard 1000` checks the page's engine against the sim (Hard mirror: 13.8 rounds, 1.59 Supers, 1.02 Bursts a game; sim 13.9 / 1.57 / 1.05) and that every card is accounted for.
 - `build.mjs`: `node deck-health/app/build.mjs` writes `app/dist/guardbreakers-branch-b-playtest.html`. Published at https://claude.ai/artifact/LwXJ1aoe2LNYN7sZQntXrM (database declared: `games/<id>`, `settings/match`).
 - Partner strength (sim, even decks, Burst rules): Hard v Easy 70%, Medium v Easy 62%, Hard v Medium 51%.
+
+## Momentum track (30 Nov 2026) — `--momentum [--track 4]`, decks `mom_even24`, `mom_grappler24`, `mom_striker24`
+
+Rules: `claude/deck-health momentum track - rules sketch (30 Nov).md`. Predictions: `PREDICTIONS-momentum.md`. Outputs `results/momentum/` (`run.sh`; `tune/` for the bots' prices). Every card has a cost (basic 0, mid 1, committed 3); on reveal the marker moves the difference towards whoever spent less; past your end you're Burnt Out next clash (basics only, lose ties), then the marker returns to 0; exact ties go to the marker's side (at 0, the last clash's loser). Committed effects: Suplex knocks down (no Throw next clash), Juggernaut moves the marker 1 your way. The loser discards their card plus +x. Bots value a step of room at 0.02 (about 1 point) and a burnout at 0.1 (no tuned price beat these).
+
+| Even, 24 cards (Reader / Sound) | Current version (Burst) | Momentum ±4 | Momentum ±5 |
+|---|---|---|---|
+| Length | 13.9 / 14.3 | 12.9 / 13.3 | 12.9 / 13.4 |
+| Thumb v the reference | 32.1 / 37.7% | **28.2 / 31.7%** | 26.5 / 30.7% |
+| Random v the reference | 18.3 / 30.3% | 21.4 / 36.7% | 24.6 / 33.7% |
+| Always cheapest / always dearest | – | 23.4 / 14.8% (Reader); **50.7** / 32.0% (Sound) | 22.7 / 14.5%; 51.0 / 32.0% |
+| Plays: basic / mid / committed | – | 50 / 34 / 16% ; 58 / 28 / 14% | 50 / 35 / 16% ; 58 / 27 / 15% |
+| Burnouts a game | – | 0.85 / 0.88 (burner won 40 / 32%) | 0.58 / 0.82 |
+| Ties decided by the marker | token 5% | 12 / 14% of clashes | 12.5 / 14% |
+| Comebacks | 35 / 33% | 32 / 34% | 33 / 38% |
+
+- Grappler v Striker (lean = 3 committed of the lean type): Reader 49.6%, Sound 50.2% (900 games). Fighter length 12.8 / 13.2.
+- Habits v Reader: one type 1.5–2.5%, always heaviest 18%, always lightest (basics in hand order) 35%. Reading worth about 15 points (greedyblind 34.6%). Reader v Sound 51%.
+- Committed share by the marker before the clash: Reader flat (14–20% everywhere); Sound 8–11% from −3 to +3 but 30–32% at −4 (burning out resets your debt to 0).

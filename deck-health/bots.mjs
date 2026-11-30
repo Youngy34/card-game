@@ -12,7 +12,7 @@
 //           Break its heaviest, Guard any. Sound discards. No reading.
 //  heavy / light — always the heaviest / lightest card (lazy). Sound discards.
 //  random — random card, random discards, random heal.
-import { TYPES, clash, movesOf, single } from './engine.mjs';
+import { TYPES, clash, movesOf, single, playable } from './engine.mjs';
 
 // ---- win-chance table over deck counts (health) -------------------------------------------
 const DIST = [
@@ -51,7 +51,7 @@ export function winChanceF(me, op) {
 export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
   return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
-    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health' };
+    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -107,7 +107,26 @@ function keepValue(st, w, x, cfg, ev) {
 }
 
 // Value (−1..1) for me of a clash between my card a and their card b.
+function momentumValue(v, a, b, cfg, ev) {
+  const A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b, L = cfg.track || 4;
+  const km = ev.km ?? cfg.km ?? 0.02, bp = ev.bp ?? cfg.bp ?? 0.1, kd = ev.kd ?? cfg.kd ?? 0.03;
+  let m = v.marker - (v.myBurnt ? 0 : A.cost || 0) + (v.opBurnt ? 0 : B.cost || 0);
+  const burnMe = m < -L, burnOp = m > L;
+  m = Math.max(-L, Math.min(L, m));
+  const tie = m > 0 ? 0 : m < 0 ? 1 : v.lastLoserMe == null ? (v.myToken ? 0 : 1) : v.lastLoserMe ? 0 : 1;
+  const r = clash(A, B, 0, 0, { token: true, heal: false }, tie);
+  const W = r.w === 0 ? A : B, loss = 1 + W.x;
+  if (r.w === 0 && loss > v.opDeck) return 1;
+  if (r.w === 1 && loss > v.myDeck) return -1;
+  if (W.eff === 'absorb') m = Math.max(-L, Math.min(L, m + (r.w === 0 ? 1 : -1)));
+  if (v.myBurnt || v.opBurnt) m = 0;
+  let val = 2 * winChance(v.myDeck - (r.w === 1 ? loss : 0), v.opDeck - (r.w === 0 ? loss : 0)) - 1;
+  val += km * m - bp * burnMe + bp * burnOp;
+  if (W.eff === 'knock') val += r.w === 0 ? kd : -kd;
+  return val;
+}
 function outcomeValue(v, a, b, cfg, ev) {
+  if (cfg && cfg.momentum) return momentumValue(v, a, b, cfg, ev || {});
   if (cfg && cfg.keep) {
     const r = clash(a, b, 0, 0, cfg, v.myToken ? 0 : 1);
     const st = { myDeck: v.myDeck, opDeck: v.opDeck, myCh: v.myCharge || 0, opCh: v.opCharge || 0 };
@@ -149,7 +168,7 @@ function sampleHands(v, R, S, blind) {
       p[j] = p[p.length - 1];
       p.pop();
     }
-    hands.push(h);
+    hands.push(v.cfg && v.cfg.momentum ? playable(h, v.opBurnt, v.opKnocked) : h);
   }
   return { hands, pool: pool.concat(known) };
 }
@@ -221,7 +240,7 @@ function sampleMine(v, R, S) {
       const j = Math.floor(R() * p.length);
       h.push(p[j]); p[j] = p[p.length - 1]; p.pop();
     }
-    out.push(h);
+    out.push(v.cfg && v.cfg.momentum ? playable(h, v.myBurnt, v.myKnocked) : h);
   }
   return out;
 }
@@ -435,6 +454,9 @@ function makeBase(kind, opts = {}) {
         heal: (v, R) => rnd(v.myDiscard, R),
         keep: (v, m, R) => rnd(m.cards, R),
       };
+    case 'cheap':
+    case 'commit':
+      return { kind, ...sensible, choose: (v) => v.hand[0] }; // replaced in makeBot
     default:
       throw new Error('unknown bot ' + kind);
   }
@@ -574,9 +596,29 @@ export function makeBot(kind, opts = {}) {
   for (const m of mods) if (/^ks[\d.]+$/.test(m)) o.ks = +m.slice(2); // Charge value when playing and Supering
   if (mods.includes('missbank')) o.missBank = true;
   if (mods.includes('threat')) o.kmode = 'threat';
+  for (const m of mods) { if (/^km[\d.]+$/.test(m)) o.km = +m.slice(2); if (/^bp[\d.]+$/.test(m)) o.bp = +m.slice(2); }
   if (mods.includes('noburst')) o.noBurst = true;
   const bot = makeBase(base, o);
   bot.kind = kind;
+  // Momentum track: rules of thumb (random type; commit with room, play cheap when low), always cheapest, always dearest.
+  if (base === 'thumb') {
+    const old = bot.choose;
+    bot.choose = (v, R) => {
+      if (!v.cfg.momentum) return old(v, R);
+      const types = TYPES.filter((t) => v.hand.some((c) => c.type === t));
+      const t = types[Math.floor(R() * types.length)], cs = v.hand.filter((c) => c.type === t);
+      if (v.marker >= 3) return cs.sort((a, b) => b.cost - a.cost)[0];
+      if (v.marker <= -1) return cs.sort((a, b) => a.cost - b.cost)[0];
+      return cs[Math.floor(R() * cs.length)];
+    };
+  }
+  if (base === 'cheap' || base === 'commit') {
+    bot.choose = (v, R) => {
+      const best = base === 'cheap' ? Math.min(...v.hand.map((c) => c.cost || 0)) : Math.max(...v.hand.map((c) => c.cost || 0));
+      const cs = v.hand.filter((c) => (c.cost || 0) === best);
+      return cs[Math.floor(R() * cs.length)];
+    };
+  }
   if (base === 'random') {
     bot.bankDecide = (v, ctx, R) => R() < 0.5;
     bot.superDecide = (v, ctx, R) => R() < 0.5;

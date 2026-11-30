@@ -29,7 +29,9 @@ cfg.k = +opt('--k', 0.4);
 if (opt('--kmode')) cfg.kmode = opt('--kmode');
 if (opt('--chargecap') != null) cfg.chargeCap = +opt('--chargecap');
 if (opt('--burst')) cfg.burstPrice = +opt('--burst'); // Burst price (loserauto only)
-cfg.burstOrder = opt('--burstorder', 'winner'); // health (default) | threat
+cfg.burstOrder = opt('--burstorder', 'winner');
+// Momentum track (30 Nov): --momentum [--track 4] [--km 0.02 --bp 0.1 --kd 0.03]
+if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); } // health (default) | threat
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));
 const cmd = pos[0] || 'mirror';
@@ -92,7 +94,7 @@ function mirrorStats(kind, n, seed) {
   let bounces = 0, bothLose = 0, lostSum = 0;
   const perCard = {};
   let seat0 = 0, draws = 0, ties = 0, clashes = 0, heals = 0, capped = 0;
-  const xPlays = [0, 0, 0], typePlays = { P: 0, B: 0, G: 0 };
+  const xPlays = [0, 0, 0, 0], typePlays = { P: 0, B: 0, G: 0 };
   const within = {}; // type -> {light, heavy, other, n}
   let missingHands = 0, hands = 0, comebacks = 0, decided = 0, streakSum = 0;
   let exMoves = 0, exWins = 0, exLosses = 0, exTies = 0;
@@ -183,6 +185,7 @@ function mirrorStats(kind, n, seed) {
     out.push(`  side A (${FA || deckName}) wins ${pct(aw / n)} (±${ci(aw / n, n)}) over both seats`);
   }
   if (cfg.keep) out.push(chargeStats(games, () => true));
+  if (cfg.momentum) out.push(momStats(games));
   if (cfg.bank === 'loserauto') out.push(autoStats(games));
   return out.join('\n');
 }
@@ -190,6 +193,33 @@ function mirrorStats(kind, n, seed) {
 // Banking / Super stats. mine(g, i): whether seat i's decisions count (the reference player's).
 function classify(gap) {
   return gap >= 3 ? 'clearGood' : gap >= 1 ? 'leanGood' : gap > -1 ? 'close' : gap > -3 ? 'leanBad' : 'clearBad';
+}
+function momStats(games) {
+  const n = games.length;
+  let plays = 0, byCost = { 0: 0, 1: 0, 3: 0 }, burn = 0, tieM = 0, clashes = 0, absM = 0, knocks = 0, absorbs = 0, effWins = 0;
+  const commitAt = {}; // marker before (from the player's side) -> [committed, plays]
+  let burnWinner = 0, burnGames = 0, sameType = 0;
+  for (const g of games) {
+    let burnedIn = [false, false];
+    for (const e of g.log) {
+      if (!e.mom) continue;
+      clashes++;
+      absM += Math.abs(e.mom.after);
+      if (e.mom.tieByMarker) tieM++;
+      if (e.picks[0].type === e.picks[1].type) sameType++;
+      if (e.mom.burnNow[0]) { burn++; burnedIn[0] = true; } if (e.mom.burnNow[1]) { burn++; burnedIn[1] = true; }
+      if (e.mom.eff === 'knock') knocks++; if (e.mom.eff === 'absorb') absorbs++;
+      for (let i = 0; i < 2; i++) {
+        const c = e.picks[i].cards[0]; plays++; byCost[c.cost || 0]++;
+        const k = Math.max(-4, Math.min(4, i === 0 ? e.mom.before : -e.mom.before));
+        const a = (commitAt[k] ||= [0, 0]); a[1]++; if ((c.cost || 0) === 3) a[0]++;
+      }
+    }
+    for (let i = 0; i < 2; i++) if (burnedIn[i] && g.winner >= 0) { burnGames++; if (g.winner === i) burnWinner++; }
+  }
+  const pc = (x) => pct(x / Math.max(1, plays));
+  return `  momentum: plays basic ${pc(byCost[0])}, mid ${pc(byCost[1])}, committed ${pc(byCost[3])}; burnouts ${(burn / n).toFixed(2)} a game (a player who burned out won ${pct(burnWinner / Math.max(1, burnGames))} of ${burnGames}); ties decided by the marker ${pct(tieM / clashes)} of clashes; same type ${pct(sameType / clashes)}; mean |marker| ${(absM / clashes).toFixed(2)}; knockdowns ${(knocks / n).toFixed(2)}, absorbs ${(absorbs / n).toFixed(2)} a game
+  committed share by marker before the clash (your side +): ${Object.keys(commitAt).map(Number).sort((a, b) => a - b).map((k) => `${k > 0 ? '+' : ''}${k}: ${pct(commitAt[k][0] / commitAt[k][1])}`).join(', ')}`;
 }
 function autoStats(games) {
   const n = games.length;

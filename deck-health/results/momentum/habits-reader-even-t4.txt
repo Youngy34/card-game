@@ -1,0 +1,5 @@
+onlyP       v reader: 2.5% (±0.7), draws 0.0%, rounds 10.9, 2000 games
+onlyB       v reader: 1.5% (±0.5), draws 0.0%, rounds 10.9, 2000 games
+onlyG       v reader: 1.5% (±0.5), draws 0.0%, rounds 10.7, 2000 games
+heavy       v reader: 18.4% (±1.7), draws 0.0%, rounds 11.6, 2000 games
+light       v reader: 34.8% (±2.1), draws 0.0%, rounds 14.1, 2000 games

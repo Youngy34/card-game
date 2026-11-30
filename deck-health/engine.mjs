@@ -19,6 +19,13 @@ export function bandX(rank, bands = [4, 9]) {
   return rank <= bands[0] ? 0 : rank <= bands[1] ? 1 : 2;
 }
 
+function momDeck(lean) {
+  const eff = { P: null, B: 'knock', G: 'absorb' };
+  return ['P', 'B', 'G'].flatMap((t) => {
+    const nC = t === lean ? 3 : 2, nM = t === lean ? 2 : 3;
+    return [...Array(3).fill([t, 2, 1, 0, null]), ...Array(nM).fill([t, 3, 2, 1, null]), ...Array(nC).fill([t, 4, 3, 3, eff[t]])];
+  });
+}
 export const DECKS = {
   // v0: Pressure = clubs A–8, Break = spades 8–K, Guard = hearts A–3 and 5–7.
   v0: { P: [1, 2, 3, 4, 5, 6, 7, 8], B: [8, 9, 10, 11, 12, 13], G: [1, 2, 3, 5, 6, 7] },
@@ -90,6 +97,11 @@ export const DECKS = {
   sta1_even24: { tri: ['P', 'B', 'G'].flatMap((t) => [1, 2, 3, 4, 5, 6, 7, 8].map((r) => [t, r, r <= 4 ? 1 : 2])) },
   sta1_grappler24: { tri: ['P', 'B', 'G'].flatMap((t) => [1, 2, 3, 4, 5, 6, 7, 8].map((r) => [t, r, (r <= 4 ? 1 : 2) + (t === 'B' ? 1 : 0)])) },
   sta1_striker24: { tri: ['P', 'B', 'G'].flatMap((t) => [1, 2, 3, 4, 5, 6, 7, 8].map((r) => [t, r, (r <= 4 ? 1 : 2) + (t === 'P' ? 1 : 0)])) },
+  // Momentum track (30 Nov): [type, speed, +x, cost, effect]. Per type: 3 basic (speed 2, +1, cost 0), 3 mid (3, +2, 1),
+  // 2 committed (4, +3, 3). Committed effects: Strike none, Throw 'knock', Armour 'absorb'. Leans: 3 committed, 2 mid.
+  mom_even24: { tri: momDeck(null) },
+  mom_grappler24: { tri: momDeck('B') },
+  mom_striker24: { tri: momDeck('P') },
   // Quick-check variants (not adopted): 18 cards (one light Pressure and one light Guard out).
   v0_18: { P: [1, 2, 3, 5, 6, 7, 8], B: [8, 9, 10, 11, 12, 13], G: [1, 2, 5, 6, 7] },
 };
@@ -98,7 +110,7 @@ export function makeDecklist(spec, cfg = {}) {
   const out = [];
   let id = 0;
   if (spec.tri) {
-    for (const [type, rank, x] of spec.tri) out.push({ id: id++, type, rank, x });
+    for (const [type, rank, x, cost, eff] of spec.tri) out.push({ id: id++, type, rank, x, cost: cost || 0, eff: eff || null });
     return out;
   }
   if (spec.cards) {
@@ -229,7 +241,8 @@ export function newGame(spec, R, cfg = {}) {
     return p;
   });
   return { players, spec, cfg, handSize: hand, round: 0, decklist: makeDecklist(specs[0], cfg),
-    decklists: specs.map((sp) => makeDecklist(sp, cfg)), token: R() < 0.5 ? 0 : 1 };
+    decklists: specs.map((sp) => makeDecklist(sp, cfg)), token: R() < 0.5 ? 0 : 1,
+    marker: 0, burnt: [0, 0], knocked: [0, 0], lastLoser: null };
 }
 
 // What player i can see.
@@ -251,6 +264,9 @@ export function view(g, i) {
     round: g.round,
     myToken: g.token === i,
     opPlayed: op.played.slice(), // types the opponent has revealed this game (public)
+    // momentum track (public): marker from my side (+ favours me), restrictions this clash, who lost last
+    marker: i === 0 ? g.marker : -g.marker, myBurnt: g.burnt[i], opBurnt: g.burnt[1 - i], myKnocked: g.knocked[i], opKnocked: g.knocked[1 - i],
+    lastLoserMe: g.lastLoser == null ? null : g.lastLoser === i,
     myCharge: me.charge.length, opCharge: op.charge.length, // Charge piles are face up
     myChargeCards: me.charge.slice(), opChargeCards: op.charge.slice(),
     _opHand: op.hand.slice(), // hidden: only the 'cheat' diagnostic bot reads this
@@ -282,10 +298,13 @@ export function playGame(spec, bots, R, cfg = {}) {
     g.round++;
     const views = [view(g, 0), view(g, 1)];
     const missing = views.map((v) => TYPES.filter((t) => !v.hand.some((c) => c.type === t)).length);
+    if (cfg.momentum) views.forEach((v, i) => { v.fullHand = v.hand; v.hand = playable(v.hand, g.burnt[i], g.knocked[i]); });
     const picks = [asMove(bots[0].choose(views[0], R)), asMove(bots[1].choose(views[1], R))];
     g.players.forEach((p, i) => p.played.push(picks[i].type));
-    const res = clash(picks[0], picks[1], g.players[0].discard.length, g.players[1].discard.length, cfg, g.token);
-    if (res.tokenUsed) g.token = 1 - g.token;
+    let mom = null;
+    if (cfg.momentum) mom = momentumPay(g, picks, cfg);
+    const res = clash(picks[0], picks[1], g.players[0].discard.length, g.players[1].discard.length, cfg, mom ? mom.tieTo : g.token);
+    if (res.tokenUsed && !cfg.momentum) g.token = 1 - g.token;
     const entry = {
       round: g.round,
       picks,
@@ -294,6 +313,7 @@ export function playGame(spec, bots, R, cfg = {}) {
       deckBefore: g.players.map((p) => p.deck.length),
       missing,
       opKnownCount: views.map((v) => v.opKnown.length),
+      mom,
     };
     if (res.strike) {
       g.players.forEach((p, i) => {
@@ -371,6 +391,7 @@ export function playGame(spec, bots, R, cfg = {}) {
         W.deck.unshift(hc); // bottom of deck (deck top = end of array)
         entry.healed = hc;
       }
+      if (cfg.momentum) momentumAfter(g, picks, res, entry, cfg);
     }
     log.push(entry);
   }
@@ -501,4 +522,41 @@ function resolveBurst(g, bots, picks, res, entry, R, cfg) {
   entry.banked = [false, false];
   entry.charge = g.players.map((p) => p.charge.length);
   entry.deckAfter = g.players.map((p) => p.deck.length);
+}
+
+// ---- momentum track (30 Nov) ---------------------------------------------------------------------
+// The marker (g.marker, + favours player 0) runs -L..+L. On reveal it moves the difference in cost towards
+// whoever spent less. Past your end you're Burnt Out next clash (basics only, lose exact ties), then it resets to 0.
+// Exact speed ties go to the side the marker favours; at 0, to the last clash's loser.
+// Committed effects on a win: 'knock' (the loser can't Throw next clash), 'absorb' (marker 1 towards the winner).
+export function playable(hand, burnt, knocked) {
+  let h = hand;
+  if (burnt) { const b = h.filter((c) => !c.cost); if (b.length) h = b; }
+  if (knocked) { const n = h.filter((c) => c.type !== 'B'); if (n.length) h = n; }
+  return h;
+}
+function momentumPay(g, picks, cfg) {
+  const L = cfg.track || 4;
+  const cost = picks.map((p, i) => (g.burnt[i] ? 0 : p.cards[0].cost || 0)); // a burnt-out player's card is free (it can only be a basic, unless none was held)
+  const before = g.marker;
+  let m = before - cost[0] + cost[1];
+  const burnNow = [m < -L, m > L];
+  m = Math.max(-L, Math.min(L, m));
+  g.marker = m;
+  const tieTo = m > 0 ? 0 : m < 0 ? 1 : g.lastLoser != null ? g.lastLoser : g.token;
+  return { cost, before, after: m, burnNow, tieTo, burntActive: g.burnt.slice(), knockedActive: g.knocked.slice() };
+}
+function momentumAfter(g, picks, res, entry, cfg) {
+  const L = cfg.track || 4, mom = entry.mom, w = res.w, l = 1 - w;
+  const eff = picks[w].cards[0].eff;
+  const knocked = [0, 0];
+  if (eff === 'knock') knocked[l] = 1;
+  if (eff === 'absorb') g.marker = Math.max(-L, Math.min(L, g.marker + (w === 0 ? 1 : -1)));
+  if (mom.burntActive[0] || mom.burntActive[1]) g.marker = 0; // a burnout has run its clash
+  g.burnt = mom.burnNow.map((b) => (b ? 1 : 0));
+  g.knocked = knocked;
+  g.lastLoser = l;
+  mom.tieByMarker = !!res.tokenUsed;
+  mom.end = g.marker;
+  mom.eff = eff;
 }

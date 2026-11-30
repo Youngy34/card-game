@@ -1,0 +1,4 @@
+random      v sound: 33.7% (±5.3), draws 0.0%, rounds 13.1, 300 games
+thumb       v sound: 30.7% (±5.2), draws 0.0%, rounds 12.8, 300 games
+cheap       v sound: 51.0% (±5.7), draws 0.0%, rounds 14.2, 300 games
+commit      v sound: 32.0% (±5.3), draws 0.0%, rounds 11.6, 300 games
