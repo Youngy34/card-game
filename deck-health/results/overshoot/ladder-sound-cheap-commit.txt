@@ -1,0 +1,2 @@
+cheap       v sound: 45.8% (±4.0), draws 1.5%, rounds 14.1, 600 games
+commit      v sound: 4.2% (±1.6), draws 1.7%, rounds 7.2, 600 games

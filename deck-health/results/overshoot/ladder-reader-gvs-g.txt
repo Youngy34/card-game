@@ -1,0 +1,2 @@
+random      v reader: 7.6% (±1.2), draws 0.6%, rounds 10.7, 2000 games
+thumb       v reader: 12.6% (±1.5), draws 1.4%, rounds 11.2, 2000 games

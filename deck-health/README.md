@@ -313,3 +313,25 @@ Rules: `claude/deck-health momentum track - rules sketch (30 Nov).md`. Predictio
 - Grappler v Striker (lean = 3 committed of the lean type): Reader 49.6%, Sound 50.2% (900 games). Fighter length 12.8 / 13.2.
 - Habits v Reader: one type 1.5–2.5%, always heaviest 18%, always lightest (basics in hand order) 35%. Reading worth about 15 points (greedyblind 34.6%). Reader v Sound 51%.
 - Committed share by the marker before the clash: Reader flat (14–20% everywhere); Sound 8–11% from −3 to +3 but 30–32% at −4 (burning out resets your debt to 0).
+
+## Overshoot instead of burnout (30 Nov 2026) — `--momentum --overshoot --km 0.08`
+
+Mark's rule: spending past your end costs one card per step over (hand, then deck); the marker stays at the end; no burnout, no reset. Predictions: `PREDICTIONS-overshoot.md`. Outputs `results/overshoot/` (`run.sh`; `tune/`: a step of room priced at 0.08 beat 0.02 by 58–42, so the reference uses 0.08).
+
+| Even (Reader / Sound) | Burnout | **Overshoot** |
+|---|---|---|
+| Length | 12.9 / 13.3 | 13.8 / 13.5 |
+| Thumb v the reference | 28.2 / 31.7% | **12.8 / 17.0%** |
+| Random v the reference | 21.4 / 36.7% | **7.8 / 14.8%** |
+| Always cheapest | 23.4 / 50.7% | 35.2 / **45.8%** (±4) |
+| Always dearest | 14.8 / 32.0% | 2.1 / 4.2% |
+| Always lightest v Reader | 35% | **43%** |
+| Plays basic / mid / committed | 50 / 34 / 16% ; 58 / 28 / 14% | 68 / 27 / 5% ; 70 / 24 / 6% |
+| Burnouts / overshoots a game | 0.85 / – | – / 1.05 (1.6 cards) ; 0.94 |
+| Marker at an end | – | 20 / 16% of clashes |
+| Ties decided by the marker | 12 / 14% | 18 / 19% |
+| Comebacks | 32 / 34% | 27 / 25% |
+| Draws (both out after an overshoot) | 0 | 2.3 / 1.3% |
+
+- Grappler v Striker: Reader 49.2%, Sound 53.3% ±4 (600). Habits: one type 0.5–0.6%, always heaviest 2.5%. Reading worth about 12 points. Reader v Sound 52%.
+- Committed share by marker: low everywhere (3–8%) except deep in debt (−3/−4: 12–13% Reader, 20–24% Sound).

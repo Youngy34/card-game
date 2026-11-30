@@ -391,7 +391,7 @@ export function playGame(spec, bots, R, cfg = {}) {
         W.deck.unshift(hc); // bottom of deck (deck top = end of array)
         entry.healed = hc;
       }
-      if (cfg.momentum) momentumAfter(g, picks, res, entry, cfg);
+      if (cfg.momentum) momentumAfter(g, picks, res, entry, cfg, bots, R);
     }
     log.push(entry);
   }
@@ -540,13 +540,15 @@ function momentumPay(g, picks, cfg) {
   const cost = picks.map((p, i) => (g.burnt[i] ? 0 : p.cards[0].cost || 0)); // a burnt-out player's card is free (it can only be a basic, unless none was held)
   const before = g.marker;
   let m = before - cost[0] + cost[1];
-  const burnNow = [m < -L, m > L];
+  // overshoot (Mark, 30 Nov 08:47): past your end you discard one card per step over; no burnout, no reset
+  const overshoot = cfg.overshoot ? [Math.max(0, -L - m), Math.max(0, m - L)] : [0, 0];
+  const burnNow = cfg.overshoot ? [false, false] : [m < -L, m > L];
   m = Math.max(-L, Math.min(L, m));
   g.marker = m;
   const tieTo = m > 0 ? 0 : m < 0 ? 1 : g.lastLoser != null ? g.lastLoser : g.token;
-  return { cost, before, after: m, burnNow, tieTo, burntActive: g.burnt.slice(), knockedActive: g.knocked.slice() };
+  return { cost, before, after: m, burnNow, overshoot, tieTo, burntActive: g.burnt.slice(), knockedActive: g.knocked.slice() };
 }
-function momentumAfter(g, picks, res, entry, cfg) {
+function momentumAfter(g, picks, res, entry, cfg, bots, R) {
   const L = cfg.track || 4, mom = entry.mom, w = res.w, l = 1 - w;
   const eff = picks[w].cards[0].eff;
   const knocked = [0, 0];
@@ -556,6 +558,17 @@ function momentumAfter(g, picks, res, entry, cfg) {
   g.burnt = mom.burnNow.map((b) => (b ? 1 : 0));
   g.knocked = knocked;
   g.lastLoser = l;
+  // overshoot discards: from hand (the overshooter's choice), then off the top of the deck
+  for (let i = 0; i < 2; i++) {
+    const o = mom.overshoot[i];
+    if (!o) continue;
+    const P = g.players[i], nh = Math.min(o, P.hand.length);
+    if (nh > 0) {
+      const ds = bots[i].discard(view(g, i), nh, R);
+      for (const d of ds) { const k = P.hand.findIndex((c) => c.id === d.id); if (k < 0) throw new Error('overshoot discard not in hand'); P.hand.splice(k, 1); P.known.delete(d.id); P.discard.push(d); }
+    }
+    for (let k = nh; k < o && P.deck.length; k++) P.discard.push(P.deck.pop());
+  }
   mom.tieByMarker = !!res.tokenUsed;
   mom.end = g.marker;
   mom.eff = eff;

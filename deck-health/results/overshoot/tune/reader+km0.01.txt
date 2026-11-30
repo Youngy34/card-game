@@ -1,0 +1,1 @@
+reader+km0.01 v reader: 46.3% (±2.8), draws 1.7%, rounds 12.4, 1200 games

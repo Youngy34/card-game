@@ -110,17 +110,22 @@ function keepValue(st, w, x, cfg, ev) {
 function momentumValue(v, a, b, cfg, ev) {
   const A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b, L = cfg.track || 4;
   const km = ev.km ?? cfg.km ?? 0.02, bp = ev.bp ?? cfg.bp ?? 0.1, kd = ev.kd ?? cfg.kd ?? 0.03;
-  let m = v.marker - (v.myBurnt ? 0 : A.cost || 0) + (v.opBurnt ? 0 : B.cost || 0);
-  const burnMe = m < -L, burnOp = m > L;
-  m = Math.max(-L, Math.min(L, m));
+  const raw = v.marker - (v.myBurnt ? 0 : A.cost || 0) + (v.opBurnt ? 0 : B.cost || 0);
+  const ov = !!cfg.overshoot;
+  const oMe = ov ? Math.max(0, -L - raw) : 0, oOp = ov ? Math.max(0, raw - L) : 0; // overshoot costs cards
+  const burnMe = !ov && raw < -L, burnOp = !ov && raw > L;
+  let m = Math.max(-L, Math.min(L, raw));
   const tie = m > 0 ? 0 : m < 0 ? 1 : v.lastLoserMe == null ? (v.myToken ? 0 : 1) : v.lastLoserMe ? 0 : 1;
   const r = clash(A, B, 0, 0, { token: true, heal: false }, tie);
   const W = r.w === 0 ? A : B, loss = 1 + W.x;
-  if (r.w === 0 && loss > v.opDeck) return 1;
-  if (r.w === 1 && loss > v.myDeck) return -1;
+  const myLoss = (r.w === 1 ? loss : 0) + oMe, opLoss = (r.w === 0 ? loss : 0) + oOp;
+  const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
+  if (meOut && opOut) return 0;
+  if (opOut) return 1;
+  if (meOut) return -1;
   if (W.eff === 'absorb') m = Math.max(-L, Math.min(L, m + (r.w === 0 ? 1 : -1)));
-  if (v.myBurnt || v.opBurnt) m = 0;
-  let val = 2 * winChance(v.myDeck - (r.w === 1 ? loss : 0), v.opDeck - (r.w === 0 ? loss : 0)) - 1;
+  if (!ov && (v.myBurnt || v.opBurnt)) m = 0;
+  let val = 2 * winChance(v.myDeck - myLoss, v.opDeck - opLoss) - 1;
   val += km * m - bp * burnMe + bp * burnOp;
   if (W.eff === 'knock') val += r.w === 0 ? kd : -kd;
   return val;

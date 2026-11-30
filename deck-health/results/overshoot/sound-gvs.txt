@@ -1,0 +1,16 @@
+sound mirror, 600 games, deck mom_even24 fa mom_grappler24 fb mom_striker24, keep off, bank none, super 0, k 0.4, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 13.4, median 13, p10 11, p90 16, min 6, max 18
+  seat 1 wins 51.7% (±4.0), draws 1.8%
+  token decides 17.2% of clashes (2.30 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 4.1 on average
+  plays by weight: +0 0.0%, +1 69.3%, +2 23.3%
+  plays by type: P 32.4%, B 32.3%, G 35.3%
+  P played while holding 2+ weights of it (4037): lightest 97.1%, heaviest 2.5%, middle 0.4%
+  B played while holding 2+ weights of it (3990): lightest 97.2%, heaviest 2.5%, middle 0.3%
+  G played while holding 2+ weights of it (4238): lightest 96.8%, heaviest 2.9%, middle 0.3%
+  hands missing a type at reveal 17.3%; opponent's known cards 0.68 a round on average
+  damage per decided clash 2.33; per decided game the loser lost 19.6 cards, the winner 11.4 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 28.2%
+  side A (mom_grappler24) wins 53.3% (±4.0) over both seats
+  momentum: plays basic 69.3%, mid 23.3%, committed 7.4%; burnouts 0.00 a game (a player who burned out won 0.0% of 0); ties decided by the marker 17.2% of clashes; same type 30.5%; mean |marker| 1.69; knockdowns 0.30, absorbs 0.30 a game; overshoots 1.03 a game (1.75 cards); marker at an end 17.3% of clashes
+  committed share by marker before the clash (your side +): -4: 26.5%, -3: 19.1%, -2: 10.9%, -1: 6.4%, 0: 2.1%, +1: 4.0%, +2: 4.9%, +3: 7.1%, +4: 13.4%

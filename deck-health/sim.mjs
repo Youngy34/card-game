@@ -31,7 +31,7 @@ if (opt('--chargecap') != null) cfg.chargeCap = +opt('--chargecap');
 if (opt('--burst')) cfg.burstPrice = +opt('--burst'); // Burst price (loserauto only)
 cfg.burstOrder = opt('--burstorder', 'winner');
 // Momentum track (30 Nov): --momentum [--track 4] [--km 0.02 --bp 0.1 --kd 0.03]
-if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); } // health (default) | threat
+if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); if (args.includes('--overshoot')) cfg.overshoot = true; } // health (default) | threat
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));
 const cmd = pos[0] || 'mirror';
@@ -198,7 +198,7 @@ function momStats(games) {
   const n = games.length;
   let plays = 0, byCost = { 0: 0, 1: 0, 3: 0 }, burn = 0, tieM = 0, clashes = 0, absM = 0, knocks = 0, absorbs = 0, effWins = 0;
   const commitAt = {}; // marker before (from the player's side) -> [committed, plays]
-  let burnWinner = 0, burnGames = 0, sameType = 0;
+  let burnWinner = 0, burnGames = 0, sameType = 0, ovEv = 0, ovCards = 0, atEnd = 0;
   for (const g of games) {
     let burnedIn = [false, false];
     for (const e of g.log) {
@@ -208,6 +208,8 @@ function momStats(games) {
       if (e.mom.tieByMarker) tieM++;
       if (e.picks[0].type === e.picks[1].type) sameType++;
       if (e.mom.burnNow[0]) { burn++; burnedIn[0] = true; } if (e.mom.burnNow[1]) { burn++; burnedIn[1] = true; }
+      if (e.mom.overshoot) for (const o of e.mom.overshoot) if (o) { ovEv++; ovCards += o; }
+      if (Math.abs(e.mom.after) >= (cfg.track || 4)) atEnd++;
       if (e.mom.eff === 'knock') knocks++; if (e.mom.eff === 'absorb') absorbs++;
       for (let i = 0; i < 2; i++) {
         const c = e.picks[i].cards[0]; plays++; byCost[c.cost || 0]++;
@@ -218,7 +220,7 @@ function momStats(games) {
     for (let i = 0; i < 2; i++) if (burnedIn[i] && g.winner >= 0) { burnGames++; if (g.winner === i) burnWinner++; }
   }
   const pc = (x) => pct(x / Math.max(1, plays));
-  return `  momentum: plays basic ${pc(byCost[0])}, mid ${pc(byCost[1])}, committed ${pc(byCost[3])}; burnouts ${(burn / n).toFixed(2)} a game (a player who burned out won ${pct(burnWinner / Math.max(1, burnGames))} of ${burnGames}); ties decided by the marker ${pct(tieM / clashes)} of clashes; same type ${pct(sameType / clashes)}; mean |marker| ${(absM / clashes).toFixed(2)}; knockdowns ${(knocks / n).toFixed(2)}, absorbs ${(absorbs / n).toFixed(2)} a game
+  return `  momentum: plays basic ${pc(byCost[0])}, mid ${pc(byCost[1])}, committed ${pc(byCost[3])}; burnouts ${(burn / n).toFixed(2)} a game (a player who burned out won ${pct(burnWinner / Math.max(1, burnGames))} of ${burnGames}); ties decided by the marker ${pct(tieM / clashes)} of clashes; same type ${pct(sameType / clashes)}; mean |marker| ${(absM / clashes).toFixed(2)}; knockdowns ${(knocks / n).toFixed(2)}, absorbs ${(absorbs / n).toFixed(2)} a game; overshoots ${(ovEv / n).toFixed(2)} a game (${(ovCards / n).toFixed(2)} cards); marker at an end ${pct(atEnd / clashes)} of clashes
   committed share by marker before the clash (your side +): ${Object.keys(commitAt).map(Number).sort((a, b) => a - b).map((k) => `${k > 0 ? '+' : ''}${k}: ${pct(commitAt[k][0] / commitAt[k][1])}`).join(', ')}`;
 }
 function autoStats(games) {
