@@ -1,0 +1,17 @@
+sound mirror, 300 games, deck draft27_even, keep off, bank none, super 0, k 0.4, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 12.6, median 13, p10 10, p90 15, min 8, max 18
+  seat 1 wins 44.7% (±5.6), draws 0.0%
+  token decides 18.4% of clashes (2.32 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 3.8 on average
+  plays by weight: +0 NaN%, +1 NaN%, +2 NaN%
+  plays by type: P NaN%, B NaN%, G NaN%
+  P played while holding 2+ weights of it (1670): lightest 56.6%, heaviest 26.6%, middle 16.8%
+  B played while holding 2+ weights of it (1717): lightest 67.9%, heaviest 21.1%, middle 11.1%
+  G played while holding 2+ weights of it (1727): lightest 69.7%, heaviest 21.0%, middle 9.3%
+  hands missing a type at reveal 22.5%; opponent's known cards 0.89 a round on average
+  damage per decided clash 2.64; per decided game the loser lost 20.1 cards, the winner 13.1 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 44.3%
+  momentum: plays basic 72.7%, mid 12.6%, committed 14.7%; burnouts 0.00 a game (a player who burned out won 0.0% of 0); ties decided by the marker 18.4% of clashes; same type 34.3%; mean |marker| 1.95; knockdowns 0.00, absorbs 0.00 a game; overshoots 1.42 a game (2.82 cards); marker at an end 27.0% of clashes
+
+  zones: middle 52.3% of clashes; boosted wins 28.8%; plays costing 1+ 27.3%; type mix — middle S 30.1% / T 32.0% / A 37.8% (3944); end with room S 40.1% / T 32.8% / A 27.0% (1801); end in debt S 31.5% / T 36.2% / A 32.3% (1801)
+  committed share by marker before the clash (your side +): -4: 24.5%, -3: 22.7%, -2: 21.5%, -1: 19.1%, 0: 8.6%, +1: 15.6%, +2: 18.6%, +3: 11.3%, +4: 14.6%

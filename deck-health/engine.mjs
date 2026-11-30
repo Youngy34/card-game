@@ -36,7 +36,28 @@ export function momCustom(classes, lean = null, leanClass = null) {
   }));
 }
 const MB = { n: 3, speed: 2, x: 1, cost: 0 }, MM = { n: 3, speed: 3, x: 2, cost: 1 }, MC = { n: 2, speed: 4, x: 3, cost: 3, eff: 'type' };
+// Pricing draft deck (30 Nov), internal ranks (rank 1 = fastest; shown to Mark as speed 5 - rank).
+// Per type: Jab (speed 3, +1, cost 0) x3, Push Kick (1, +2, 0) x1, Cross (3, +2, 1) x2, Haymaker (1, +3, 1) x1, Flash Kick (4, +3, 3) x1.
+// Lean: the lean type has 2 Jabs and 2 Haymakers.
+function draftDeck(lean, jabs = 3) {
+  return ['P', 'B', 'G'].flatMap((t) => {
+    const l = t === lean;
+    return [...Array(l ? jabs - 1 : jabs).fill([t, 2, 1, 0, null]), [t, 4, 2, 0, null], ...Array(2).fill([t, 2, 2, 1, null]), ...Array(l ? 2 : 1).fill([t, 4, 3, 1, null]), [t, 1, 3, 3, null]];
+  });
+}
+// Track zones (Mark, 30 Nov): middle third (|m| <= 1) Strikes +1 for both; at an end, the player who has spent more
+// (the marker on the other player's side) gets Throws +1, the player with room gets Armour +1. m: + favours player 0.
+export function zoneBoost(m) {
+  if (Math.abs(m) <= 1) return ['P', 'P'];
+  return m > 0 ? ['G', 'B'] : ['B', 'G'];
+}
 export const DECKS = {
+  draft_even: { tri: draftDeck(null) },
+  draft_grappler: { tri: draftDeck('B') },
+  draft_striker: { tri: draftDeck('P') },
+  draft27_even: { tri: draftDeck(null, 4) },
+  draft27_grappler: { tri: draftDeck('B', 4) },
+  draft27_striker: { tri: draftDeck('P', 4) },
   // pricing probes (30 Nov): one change to the momentum deck each
   probe_base: { tri: momCustom([MB, MM, MC]) },
   probe_bx: { tri: momCustom([{ ...MB, x: 2 }, MM, MC]) },
@@ -322,12 +343,16 @@ export function playGame(spec, bots, R, cfg = {}) {
     const picks = [asMove(bots[0].choose(views[0], R)), asMove(bots[1].choose(views[1], R))];
     g.players.forEach((p, i) => p.played.push(picks[i].type));
     let mom = null;
+    const boost = cfg.zones ? zoneBoost(g.marker) : null; // zone read before the reveal
+    const shown = [...picks]; // cards as played (the log keeps these; the zone bonus is in res.boosted)
     if (cfg.momentum) mom = momentumPay(g, picks, cfg);
     const res = clash(picks[0], picks[1], g.players[0].discard.length, g.players[1].discard.length, cfg, mom ? mom.tieTo : g.token);
+    if (boost && res.w >= 0 && picks[res.w].type === boost[res.w]) { picks[res.w] = { ...picks[res.w], x: picks[res.w].x + 1 }; res.boosted = true; }
+    if (mom) mom.boost = boost;
     if (res.tokenUsed && (!cfg.momentum || cfg.tieRule === 'token')) g.token = 1 - g.token;
     const entry = {
       round: g.round,
-      picks,
+      picks: shown,
       hands: views.map((v) => v.hand),
       res,
       deckBefore: g.players.map((p) => p.deck.length),

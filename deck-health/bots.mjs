@@ -12,7 +12,7 @@
 //           Break its heaviest, Guard any. Sound discards. No reading.
 //  heavy / light — always the heaviest / lightest card (lazy). Sound discards.
 //  random — random card, random discards, random heal.
-import { TYPES, clash, movesOf, single, playable } from './engine.mjs';
+import { TYPES, clash, movesOf, single, playable, zoneBoost } from './engine.mjs';
 
 // ---- win-chance table over deck counts (health) -------------------------------------------
 const DIST = [
@@ -117,7 +117,9 @@ function momentumValue(v, a, b, cfg, ev) {
   let m = Math.max(-L, Math.min(L, raw));
   const tie = cfg.tieRule === 'token' ? (v.myToken ? 0 : 1) : m > 0 ? 0 : m < 0 ? 1 : v.lastLoserMe == null ? (v.myToken ? 0 : 1) : v.lastLoserMe ? 0 : 1;
   const r = clash(A, B, 0, 0, { token: true, heal: false }, tie);
-  const W = r.w === 0 ? A : B, loss = 1 + W.x;
+  const W = r.w === 0 ? A : B;
+  let loss = 1 + W.x;
+  if (cfg.zones) { const zb = zoneBoost(v.marker); if (W.type === zb[r.w]) loss++; } // zones read before the reveal (my side = index 0)
   const myLoss = (r.w === 1 ? loss : 0) + oMe, opLoss = (r.w === 0 ? loss : 0) + oOp;
   const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
   if (meOut && opOut) return 0;
@@ -657,5 +659,7 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('alwayssuper')) bot.superDecide = () => true;
   if (mods.includes('noburst')) bot.burstDecide = () => false;
   if (mods.includes('alwaysburst')) bot.burstDecide = () => true;
+  // nozones: chooses as if the track zones didn't exist (the bonuses still apply when it wins)
+  if (mods.includes('nozones')) { const ch = bot.choose; bot.choose = (v, R) => ch({ ...v, cfg: { ...v.cfg, zones: false } }, R); }
   return bot;
 }

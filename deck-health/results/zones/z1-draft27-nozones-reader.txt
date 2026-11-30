@@ -1,0 +1,1 @@
+reader+nozones v reader: reader+nozones wins 45.1% (±2.2), draws 0.0%, rounds 12.4, 2000 games; plays Strike/Throw/Armour — A 32% / 32% / 36%, B 32% / 36% / 32%

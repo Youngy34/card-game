@@ -31,7 +31,7 @@ if (opt('--chargecap') != null) cfg.chargeCap = +opt('--chargecap');
 if (opt('--burst')) cfg.burstPrice = +opt('--burst'); // Burst price (loserauto only)
 cfg.burstOrder = opt('--burstorder', 'winner');
 // Momentum track (30 Nov): --momentum [--track 4] [--km 0.02 --bp 0.1 --kd 0.03]
-if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); if (args.includes('--overshoot')) cfg.overshoot = true; if (opt('--tie')) cfg.tieRule = opt('--tie'); } // health (default) | threat
+if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); if (args.includes('--overshoot')) cfg.overshoot = true; if (opt('--tie')) cfg.tieRule = opt('--tie'); if (args.includes('--zones')) cfg.zones = true; } // health (default) | threat
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));
 const cmd = pos[0] || 'mirror';
@@ -221,7 +221,25 @@ function momStats(games) {
     for (let i = 0; i < 2; i++) if (burnedIn[i] && g.winner >= 0) { burnGames++; if (g.winner === i) burnWinner++; }
   }
   const pc = (x) => pct(x / Math.max(1, plays));
+  // zones: type shares by role (middle / end with room / end in debt), measured on the marker before the clash
+  const role = { mid: { P: 0, B: 0, G: 0, n: 0 }, room: { P: 0, B: 0, G: 0, n: 0 }, debt: { P: 0, B: 0, G: 0, n: 0 } };
+  let zClash = { mid: 0, end: 0 }, boostedWins = 0, wins = 0, cost1 = 0;
+  for (const g of games) for (const e of g.log) {
+    if (!e.mom) continue;
+    const m0 = e.mom.before;
+    if (Math.abs(m0) <= 1) zClash.mid++; else zClash.end++;
+    if (e.res.boosted) boostedWins++;
+    if (e.res.w >= 0) wins++;
+    for (let i = 0; i < 2; i++) {
+      const mi = i === 0 ? m0 : -m0, k = Math.abs(mi) <= 1 ? 'mid' : mi > 0 ? 'room' : 'debt';
+      role[k][e.picks[i].type]++; role[k].n++;
+      if ((e.picks[i].cards[0].cost || 0) >= 1) cost1++;
+    }
+  }
+  const sh = (r) => r.n ? ['P', 'B', 'G'].map((t) => ({ P: 'S', B: 'T', G: 'A' }[t] + ' ' + pct(r[t] / r.n))).join(' / ') + ` (${r.n})` : 'none';
+  const zl = `\n  zones: middle ${pct(zClash.mid / Math.max(1, zClash.mid + zClash.end))} of clashes; boosted wins ${pct(boostedWins / Math.max(1, wins))}; plays costing 1+ ${pct(cost1 / Math.max(1, plays))}; type mix — middle ${sh(role.mid)}; end with room ${sh(role.room)}; end in debt ${sh(role.debt)}`;
   return `  momentum: plays basic ${pc(byCost[0])}, mid ${pc(byCost[1])}, committed ${pc(byCost[3])}; burnouts ${(burn / n).toFixed(2)} a game (a player who burned out won ${pct(burnWinner / Math.max(1, burnGames))} of ${burnGames}); ties decided by the marker ${pct(tieM / clashes)} of clashes; same type ${pct(sameType / clashes)}; mean |marker| ${(absM / clashes).toFixed(2)}; knockdowns ${(knocks / n).toFixed(2)}, absorbs ${(absorbs / n).toFixed(2)} a game; overshoots ${(ovEv / n).toFixed(2)} a game (${(ovCards / n).toFixed(2)} cards); marker at an end ${pct(atEnd / clashes)} of clashes
+${zl}
   committed share by marker before the clash (your side +): ${Object.keys(commitAt).map(Number).sort((a, b) => a - b).map((k) => `${k > 0 ? '+' : ''}${k}: ${pct(commitAt[k][0] / commitAt[k][1])}`).join(', ')}`;
 }
 function autoStats(games) {

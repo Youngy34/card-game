@@ -354,3 +354,17 @@ Reader v Reader, 2,000 games a seat, overshoot rules (`--momentum --overshoot --
 
 - Ties on the marker make its side sticky: if both play cheap, it never moves, and the side it favours wins every identical-card mirror. One step is worth about 14 points. With token ties a step is worth about 2–3 points.
 - Also: a double knock-out after an overshoot now goes against the player who overshot.
+
+## Track zones (30 Nov 2026) — `--momentum --overshoot --km 0.08 --tie token --zones`, decks `draft_*`, `draft27_*`
+
+Mark's rule: the zone is read from the marker before the reveal. In the middle (|m| ≤ 1), Strikes +1 hit for both. At an end, the player who has spent more gets Throws +1 and the player with room gets Armour +1. A bonus counts only when the boosted card wins. Bot modifier `+nozones` picks as if there were no zones.
+
+- Decks: the pricing draft deck (`draft_*`, 24 cards) and a 4-Jab version (`draft27_*`, 27 cards).
+- Predictions: `PREDICTIONS-zones.md`. Runs: `results/zones/run.sh` (Z0 against Z1) and `run2.sh` (what knowing the zones is worth).
+- **Results:**
+    - Each zone gets a type lean. Sound leans to the counter of the boosted type (middle: Armour 36–38%); Reader leans into the boosted type.
+    - Knowing the zones is worth about 5 points against Reader and 0 against Sound.
+    - Thumb v Sound doesn't move (main prediction missed: Sound can't punish ignoring the zones).
+    - Games are 1.6–1.8 rounds shorter; use 27 cards.
+    - Matchup 47–51%.
+- Write-up: project doc `claude/deck-health track zones test (30 Nov).md`.
