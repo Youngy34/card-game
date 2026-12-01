@@ -1,0 +1,1 @@
+sound+nowall v sound: sound+nowall wins 50.8% (±4.0), draws 0.3%, rounds 11.4, 600 games; plays Strike/Throw/Armour — A 31% / 38% / 32%, B 34% / 33% / 34%

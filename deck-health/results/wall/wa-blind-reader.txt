@@ -1,0 +1,1 @@
+reader+nowall v reader: reader+nowall wins 46.8% (±1.5), draws 0.3%, rounds 11.4, 4000 games; plays Strike/Throw/Armour — A 27% / 36% / 37%, B 25% / 46% / 29%

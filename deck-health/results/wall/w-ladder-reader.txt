@@ -1,0 +1,7 @@
+random      v reader: 26.5% (±1.9), draws 0.2%, rounds 11.9, 2000 games
+thumb       v reader: 34.1% (±2.1), draws 0.1%, rounds 11.9, 2000 games
+onlyP       v reader: 3.5% (±0.8), draws 0.0%, rounds 10.3, 2000 games
+onlyB       v reader: 1.1% (±0.5), draws 0.0%, rounds 8.8, 2000 games
+onlyG       v reader: 1.5% (±0.5), draws 0.1%, rounds 10.6, 2000 games
+heavy       v reader: 19.5% (±1.7), draws 0.3%, rounds 10.7, 2000 games
+light       v reader: 30.2% (±2.0), draws 0.3%, rounds 13.8, 2000 games

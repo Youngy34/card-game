@@ -1,0 +1,2 @@
+reader+throwcorner v reader: 37.9% (±1.5), draws 0.0%, rounds 12.1, 4000 games
+reader+strikepress v reader: 19.3% (±1.2), draws 0.1%, rounds 11.1, 4000 games

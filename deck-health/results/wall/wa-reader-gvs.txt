@@ -1,0 +1,17 @@
+reader mirror, 4000 games, deck nc_even fa nc_grappler fb nc_striker, keep off, bank none, super 0, k 0.4, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 10.9, median 11, p10 9, p90 13, min 6, max 15
+  seat 1 wins 51.2% (±1.5), draws 0.1%
+  token decides 10.1% of clashes (1.10 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 3.3 on average
+  plays by weight: +0 0.0%, +1 21.6%, +2 38.9%
+  plays by type: P 31.1%, B 38.3%, G 30.6%
+  P played while holding 2+ weights of it (14969): lightest 55.0%, heaviest 38.8%, middle 6.3%
+  B played while holding 2+ weights of it (17902): lightest 60.0%, heaviest 34.0%, middle 6.0%
+  G played while holding 2+ weights of it (18231): lightest 66.9%, heaviest 26.1%, middle 7.0%
+  hands missing a type at reveal 25.8%; opponent's known cards 0.74 a round on average
+  damage per decided clash 3.19; per decided game the loser lost 21.7 cards, the winner 13.1 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 37.1%
+  side A (nc_grappler) wins 47.3% (±1.5) over both seats
+  wall: cashes 2.32 a game (1.35 cards each; sizes 1: 6036, 2: 3251); wall splats 0.40 a game, self (Armour into own wall) 0.35; clashes costing the loser 5+ 16.9%
+  marker before the clash: |0| 48.5%, |1| 34.2%, |2| 17.2%
+  type mix by marker (your side, + = towards their wall): -2: S 42.7% / T 49.7% / A 7.6% (7523); -1: S 40.0% / T 43.8% / A 16.2% (14955); 0: S 32.7% / T 37.4% / A 29.9% (42378); +1: S 19.2% / T 30.3% / A 50.5% (14955); +2: S 16.7% / T 37.1% / A 46.2% (7523)

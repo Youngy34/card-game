@@ -1,0 +1,2 @@
+random      v sound: 45.8% (±4.9), draws 0.0%, rounds 12.4, 400 games
+thumb       v sound: 45.5% (±4.9), draws 1.0%, rounds 12.1, 400 games

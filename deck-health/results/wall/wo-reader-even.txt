@@ -1,0 +1,16 @@
+reader mirror, 4000 games, deck nc_even, keep off, bank none, super 0, k 0.4, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 12.4, median 12, p10 10, p90 14, min 7, max 18
+  seat 1 wins 49.5% (±1.5), draws 0.1%
+  token decides 10.8% of clashes (1.35 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 3.1 on average
+  plays by weight: +0 0.0%, +1 31.8%, +2 37.0%
+  plays by type: P 38.1%, B 27.8%, G 34.2%
+  P played while holding 2+ weights of it (22008): lightest 72.5%, heaviest 22.0%, middle 5.6%
+  B played while holding 2+ weights of it (15968): lightest 46.7%, heaviest 46.8%, middle 6.6%
+  G played while holding 2+ weights of it (20298): lightest 42.7%, heaviest 49.5%, middle 7.7%
+  hands missing a type at reveal 23.8%; opponent's known cards 0.82 a round on average
+  damage per decided clash 2.95; per decided game the loser lost 21.9 cards, the winner 14.8 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 42.3%
+  wall: cashes 1.96 a game (1.41 cards each; sizes 1: 4634, 2: 3187); wall splats 0.18 a game, self (Armour into own wall) 0.33; clashes costing the loser 5+ 9.1%
+  marker before the clash: |0| 43.5%, |1| 39.2%, |2| 17.4%
+  type mix by marker (your side, + = towards their wall): -2: S 28.0% / T 60.6% / A 11.4% (8635); -1: S 39.5% / T 36.3% / A 24.3% (19453); 0: S 43.4% / T 27.5% / A 29.2% (43174); +1: S 30.9% / T 12.0% / A 57.0% (19453); +2: S 34.5% / T 12.7% / A 52.8% (8635)
