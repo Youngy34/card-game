@@ -123,14 +123,18 @@ function momentumValue(v, a, b, cfg, ev) {
   const W = r.w === 0 ? A : B;
   let loss = 1 + W.x;
   if (cfg.zones) { const zb = zoneBoost(v.marker); if (W.type === zb[r.w]) loss++; } // zones read before the reveal (my side = index 0)
+  const mode = cfg.stagMode || 'bonus', meW = r.w === 0;
+  if (cfg.stagger && mode === 'grey' && W.type === 'P') loss = 1; // the +x goes to the pile instead
   let myLoss = (r.w === 1 ? loss : 0) + oMe, opLoss = (r.w === 0 ? loss : 0) + oOp;
   let myS = v.myStag || 0, opS = v.opStag || 0;
   const myH = v.myDeck + myS, opH = v.opDeck + opS;
   if (cfg.stagger) {
-    const cap = cfg.stagCap ?? Infinity, meW = r.w === 0;
-    if (W.type === 'P') { if (meW) { if (opS < cap && v.opDeck > 0) opS++; } else if (myS < cap && v.myDeck > 0) myS++; }
+    const cap = cfg.stagCap ?? Infinity;
+    const add = (s, deck) => Math.max(s, Math.min(cap, s + Math.min(mode === 'bonus' ? 1 : W.x, deck)));
+    if (mode === 'combo') { if (meW) myS = 0; else opS = 0; }
+    if (W.type === 'P') { if (meW) opS = add(opS, v.opDeck); else myS = add(myS, v.myDeck); }
     if (W.type === 'B') { if (meW) { opLoss += opS; opS = 0; } else { myLoss += myS; myS = 0; } }
-    if (W.type === 'G') { if (meW) myS = 0; else opS = 0; }
+    if (W.type === 'G' && mode !== 'combo') { if (meW) myS = 0; else opS = 0; }
   }
   const meOut = myLoss > myH, opOut = opLoss > opH;
   if (meOut && opOut) return 0;
@@ -138,7 +142,7 @@ function momentumValue(v, a, b, cfg, ev) {
   if (meOut) return -1;
   if (W.eff === 'absorb') m = Math.max(-L, Math.min(L, m + (r.w === 0 ? 1 : -1)));
   if (!ov && (v.myBurnt || v.opBurnt)) m = 0;
-  const sv = cfg.stagger ? (ev.sv ?? cfg.sv ?? 0.6) : 0;
+  const sv = cfg.stagger ? (ev.sv ?? cfg.sv ?? (mode === 'combo' ? 0.4 : 0.6)) : 0;
   let val = 2 * winChanceF(myH - myLoss - sv * myS, opH - opLoss - sv * opS) - 1;
   val += km * m - bp * burnMe + bp * burnOp;
   if (W.eff === 'knock') val += r.w === 0 ? kd : -kd;

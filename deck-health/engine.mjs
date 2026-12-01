@@ -150,7 +150,7 @@ export function makeDecklist(spec, cfg = {}) {
   const out = [];
   let id = 0;
   if (spec.tri) {
-    for (const [type, rank, x, cost, eff] of spec.tri) out.push({ id: id++, type, rank, x, cost: cost || 0, eff: eff || null });
+    for (const [type, rank, x, cost, eff] of spec.tri) out.push({ id: id++, type, rank, x: x + (type === 'P' ? cfg.strikePlus || 0 : 0), cost: cost || 0, eff: eff || null });
     return out;
   }
   if (spec.cards) {
@@ -419,7 +419,15 @@ export function playGame(spec, bots, R, cfg = {}) {
       W.known.add(back.id);
       // Loser: card(s) + x from hand.
       L.discard.push(...picks[l].cards);
-      const n = Math.min(picks[w].x, L.hand.length);
+      let xHand = picks[w].x;
+      // stagger 'grey' (1 Dec): a winning Strike's +x goes from the top of the loser's deck to their stagger pile
+      // instead of discards (any shortfall from hand).
+      if (cfg.stagger && cfg.stagMode === 'grey' && picks[w].type === 'P') {
+        const k = Math.min(xHand, L.deck.length);
+        for (let j = 0; j < k; j++) L.stag.push(L.deck.pop());
+        entry.greyBuilt = k; xHand -= k;
+      }
+      const n = Math.min(xHand, L.hand.length);
       if (n > 0) {
         const lv = view(g, l);
         const ds = bots[l].discard(lv, n, R);
@@ -633,11 +641,25 @@ function momentumAfter(g, picks, res, entry, cfg, bots, R) {
 // the winner puts their stagger pile on the bottom of their deck. Stagger cards still count as health.
 function staggerAfter(g, picks, res, entry, cfg) {
   const w = res.w, l = 1 - w, W = g.players[w], L = g.players[l], t = picks[w].type;
-  const cap = cfg.stagCap ?? Infinity;
+  const cap = cfg.stagCap ?? Infinity, mode = cfg.stagMode || 'bonus';
   const s = { build: 0, cash: 0, clear: 0, who: null };
-  if (t === 'P' && L.stag.length < cap && L.deck.length) { L.stag.push(L.deck.pop()); s.build = 1; s.who = l; }
-  if (t === 'B' && L.stag.length) { s.cash = L.stag.length; s.who = l; L.discard.push(...L.stag); L.stag = []; }
-  if (t === 'G' && W.stag.length) { s.clear = W.stag.length; s.who = w; W.deck.unshift(...W.stag); W.stag = []; }
+  if (mode === 'bonus') {
+    // 30 Nov: Strike builds 1, Throw cashes, Armour recovers the winner's pile
+    if (t === 'P' && L.stag.length < cap && L.deck.length) { L.stag.push(L.deck.pop()); s.build = 1; s.who = l; }
+    if (t === 'B' && L.stag.length) { s.cash = L.stag.length; s.who = l; L.discard.push(...L.stag); L.stag = []; }
+    if (t === 'G' && W.stag.length) { s.clear = W.stag.length; s.who = w; W.deck.unshift(...W.stag); W.stag = []; }
+  } else if (mode === 'grey') {
+    // 1 Dec, build / cash / recover: Strike's +x already went to the pile (in the loss step); Throw cashes; Armour recovers
+    if (t === 'P') { s.build = entry.greyBuilt || 0; s.who = l; }
+    if (t === 'B' && L.stag.length) { s.cash = L.stag.length; s.who = l; L.discard.push(...L.stag); L.stag = []; }
+    if (t === 'G' && W.stag.length) { s.clear = W.stag.length; s.who = w; W.deck.unshift(...W.stag); W.stag = []; }
+  } else if (mode === 'combo') {
+    // 1 Dec, combo: Strike wins also move +x cards to the loser's pile; Throw wins cash it;
+    // whoever wins a clash puts their own pile back under their deck (they've broken out)
+    if (W.stag.length) { s.clear = W.stag.length; s.clearer = w; W.deck.unshift(...W.stag); W.stag = []; }
+    if (t === 'P') { const k = Math.min(picks[w].x, L.deck.length, cap - L.stag.length); for (let j = 0; j < k; j++) L.stag.push(L.deck.pop()); s.build = Math.max(0, k); s.who = l; }
+    if (t === 'B' && L.stag.length) { s.cash = L.stag.length; s.who = l; L.discard.push(...L.stag); L.stag = []; }
+  }
   s.after = g.players.map((p) => p.stag.length);
   entry.stag = s;
 }
