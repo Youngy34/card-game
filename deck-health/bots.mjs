@@ -51,7 +51,7 @@ export function winChanceF(me, op) {
 export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
   return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
-    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv };
+    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -148,7 +148,32 @@ function momentumValue(v, a, b, cfg, ev) {
   if (W.eff === 'knock') val += r.w === 0 ? kd : -kd;
   return val;
 }
+// Wall track (1 Dec): value of a clash for me. v.marker: + = towards the opponent's wall. Position is valued at
+// kw per step towards their wall (a wall threat), on top of the health-based win chance.
+function wallValue(v, a, b, cfg, ev) {
+  const A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b, L = cfg.wallTrack || 2;
+  const kw = ev.kw ?? cfg.kw ?? 0.03;
+  const r = clash(A, B, 0, 0, { token: true, heal: false }, v.myToken ? 0 : 1);
+  const W = r.w === 0 ? A : B, meW = r.w === 0;
+  let myLoss = meW ? 0 : 1 + W.x, opLoss = meW ? 1 + W.x : 0;
+  let m = v.marker;
+  const push = (dir) => { m += dir; if (m > L) { opLoss++; m = L; } else if (m < -L) { myLoss++; m = -L; } };
+  if (W.type === 'P') push(meW ? 1 : -1);
+  if (W.type === 'G') push(meW ? -1 : 1);
+  if (W.type === 'B') {
+    const onLoser = meW ? m > 0 : m < 0;
+    const cash = cfg.wallCash === 'owner' ? (onLoser ? Math.abs(m) : 0) : Math.abs(m);
+    if (meW) opLoss += cash; else myLoss += cash;
+    if (cash || cfg.wallCash !== 'owner') m = 0;
+  }
+  const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
+  if (meOut && opOut) return 0;
+  if (opOut) return 1;
+  if (meOut) return -1;
+  return 2 * winChance(v.myDeck - myLoss, v.opDeck - opLoss) - 1 + kw * m;
+}
 function outcomeValue(v, a, b, cfg, ev) {
+  if (cfg && cfg.wall) return wallValue(v, a, b, cfg, ev || {});
   if (cfg && cfg.momentum) return momentumValue(v, a, b, cfg, ev || {});
   if (cfg && cfg.keep) {
     const r = clash(a, b, 0, 0, cfg, v.myToken ? 0 : 1);
@@ -622,6 +647,7 @@ export function makeBot(kind, opts = {}) {
   for (const m of mods) { if (/^km[\d.]+$/.test(m)) o.km = +m.slice(2); if (/^bp[\d.]+$/.test(m)) o.bp = +m.slice(2); }
   if (mods.includes('noburst')) o.noBurst = true;
   for (const m of mods) if (/^sv[\d.]+$/.test(m)) o.sv = +m.slice(2); // value of a stagger card (threat)
+  for (const m of mods) if (/^kw[\d.]+$/.test(m)) o.kw = +m.slice(2); // value of a step towards their wall
   const bot = makeBase(base, o);
   bot.kind = kind;
   // Momentum track: rules of thumb (random type; commit with room, play cheap when low), always cheapest, always dearest.
@@ -684,6 +710,11 @@ export function makeBot(kind, opts = {}) {
   // armourload — always an Armour when you have 2+ stagger (if held). Otherwise the base bot's choice.
   const habit = (t, cond) => { const ch = bot.choose; bot.choose = (v, R) => { const h = v.hand.filter((c) => c.type === t); return cond(v) && h.length ? ch({ ...v, hand: h }, R) : ch(v, R); }; };
   if (mods.includes('throwload')) habit('B', (v) => (v.opStag || 0) >= 2);
+  // wall habits: nowall (picks as if there were no track; the track still applies), throwcorner (always a Throw
+  // when cornered at your own wall), strikepress (always a Strike when the marker is on their side)
+  if (mods.includes('nowall')) { const ch = bot.choose; bot.choose = (v, R) => ch({ ...v, cfg: { ...v.cfg, wall: false } }, R); }
+  if (mods.includes('throwcorner')) habit('B', (v) => v.marker <= -(v.cfg.wallTrack || 2));
+  if (mods.includes('strikepress')) habit('P', (v) => v.marker >= 1);
   if (mods.includes('armourload')) habit('G', (v) => (v.myStag || 0) >= 2);
   return bot;
 }

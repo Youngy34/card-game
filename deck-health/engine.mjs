@@ -51,7 +51,18 @@ export function zoneBoost(m) {
   if (Math.abs(m) <= 1) return ['P', 'P'];
   return m > 0 ? ['G', 'B'] : ['B', 'G'];
 }
+// No-cost deck for the wall track (1 Dec): speed/hit trade-offs only. Per type: Jab (speed 4, +1) x3,
+// Cross (speed 3, +2) x3, Haymaker (speed 1, +3) x3 = 27 cards. Lean: the lean type has 2 Jabs and 4 Haymakers.
+function noCostDeck(lean) {
+  return ['P', 'B', 'G'].flatMap((t) => {
+    const l = t === lean;
+    return [...Array(l ? 2 : 3).fill([t, 1, 1, 0, null]), ...Array(3).fill([t, 2, 2, 0, null]), ...Array(l ? 4 : 3).fill([t, 4, 3, 0, null])];
+  });
+}
 export const DECKS = {
+  nc_even: { tri: noCostDeck(null) },
+  nc_grappler: { tri: noCostDeck('B') },
+  nc_striker: { tri: noCostDeck('P') },
   draft_even: { tri: draftDeck(null) },
   draft_grappler: { tri: draftDeck('B') },
   draft_striker: { tri: draftDeck('P') },
@@ -150,7 +161,7 @@ export function makeDecklist(spec, cfg = {}) {
   const out = [];
   let id = 0;
   if (spec.tri) {
-    for (const [type, rank, x, cost, eff] of spec.tri) out.push({ id: id++, type, rank, x: x + (type === 'P' ? cfg.strikePlus || 0 : 0), cost: cost || 0, eff: eff || null });
+    for (const [type, rank, x, cost, eff] of spec.tri) out.push({ id: id++, type, rank, x: x + (type === 'P' ? cfg.strikePlus || 0 : 0) + ((cfg.typePlus || {})[type] || 0), cost: cost || 0, eff: eff || null });
     return out;
   }
   if (spec.cards) {
@@ -362,6 +373,7 @@ export function playGame(spec, bots, R, cfg = {}) {
       res,
       deckBefore: g.players.map((p) => p.deck.length + p.stag.length), // health (stagger cards count)
       stagBefore: g.players.map((p) => p.stag.length),
+      wallBefore: g.marker,
       missing,
       opKnownCount: views.map((v) => v.opKnown.length),
       mom,
@@ -451,6 +463,7 @@ export function playGame(spec, bots, R, cfg = {}) {
         entry.healed = hc;
       }
       if (cfg.stagger) staggerAfter(g, picks, res, entry, cfg);
+      if (cfg.wall) wallAfter(g, picks, res, entry, cfg, bots, R);
       if (cfg.momentum) momentumAfter(g, picks, res, entry, cfg, bots, R);
     }
     log.push(entry);
@@ -662,4 +675,39 @@ function staggerAfter(g, picks, res, entry, cfg) {
   }
   s.after = g.players.map((p) => p.stag.length);
   entry.stag = s;
+}
+
+// ---- wall track (Mark, 1 Dec) -------------------------------------------------------------------
+// A shared marker on -L..+L (cfg.wallTrack, default 2 = 5 spaces); g.marker + = towards player 1's wall.
+// Only the winner moves it, after the normal loss: Strike win, 1 towards the loser's wall; Armour win, 1 towards
+// the winner's own wall; Throw win, the loser discards 1 more per step the marker is from the centre (either side),
+// then it returns to the centre. cfg.wallCash 'owner': a Throw cashes only when the marker is on the loser's side.
+// Pushed off your end: you take +1 (from hand, then the deck), and the marker stays at the end.
+function wallAfter(g, picks, res, entry, cfg, bots, R) {
+  const L = cfg.wallTrack || 2, w = res.w, l = 1 - w, t = picks[w].type;
+  const toward = (i) => (i === 1 ? 1 : -1); // direction of player i's wall
+  const hurt = [0, 0];
+  const s = { cash: 0, splat: null, self: false };
+  const push = (dir) => {
+    const m = g.marker + dir;
+    if (m > L) { hurt[1]++; s.splat = 1; g.marker = L; } else if (m < -L) { hurt[0]++; s.splat = 0; g.marker = -L; } else g.marker = m;
+  };
+  if (t === 'P') push(toward(l));
+  if (t === 'G') { push(toward(w)); if (s.splat === w) s.self = true; }
+  if (t === 'B') {
+    const onLoser = Math.sign(g.marker) === toward(l);
+    const cash = cfg.wallCash === 'owner' ? (onLoser ? Math.abs(g.marker) : 0) : Math.abs(g.marker);
+    if (cash) { hurt[l] += cash; s.cash = cash; g.marker = 0; } else if (cfg.wallCash !== 'owner') g.marker = 0;
+  }
+  for (let i = 0; i < 2; i++) {
+    const o = hurt[i]; if (!o) continue;
+    const P = g.players[i], nh = Math.min(o, P.hand.length);
+    if (nh > 0) {
+      const ds = bots[i].discard(view(g, i), nh, R);
+      for (const d of ds) { const k = P.hand.findIndex((c) => c.id === d.id); if (k < 0) throw new Error('wall discard not in hand'); P.hand.splice(k, 1); P.known.delete(d.id); P.discard.push(d); }
+    }
+    for (let k = nh; k < o && P.deck.length; k++) P.discard.push(P.deck.pop());
+  }
+  s.hurt = hurt; s.after = g.marker;
+  entry.wall = s;
 }

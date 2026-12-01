@@ -32,6 +32,9 @@ if (opt('--burst')) cfg.burstPrice = +opt('--burst'); // Burst price (loserauto 
 cfg.burstOrder = opt('--burstorder', 'winner');
 // Momentum track (30 Nov): --momentum [--track 4] [--km 0.02 --bp 0.1 --kd 0.03]
 if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); if (args.includes('--overshoot')) cfg.overshoot = true; if (opt('--tie')) cfg.tieRule = opt('--tie'); if (args.includes('--zones')) cfg.zones = true; if (args.includes('--stagger')) { cfg.stagger = true; if (opt('--stagcap') != null) cfg.stagCap = +opt('--stagcap'); if (opt('--sv') != null) cfg.sv = +opt('--sv'); cfg.stagMode = opt('--stagmode', 'bonus'); } if (opt('--strikeplus')) cfg.strikePlus = +opt('--strikeplus'); } // health (default) | threat
+// Wall track (1 Dec): --wall [--walltrack 2] [--wallcash owner] [--kw 0.03] [--plus G:1]
+if (args.includes('--wall')) { cfg.wall = true; cfg.wallTrack = +opt('--walltrack', 2); if (opt('--wallcash')) cfg.wallCash = opt('--wallcash'); if (opt('--kw') != null) cfg.kw = +opt('--kw'); }
+if (opt('--plus')) cfg.typePlus = Object.fromEntries(opt('--plus').split(',').map((kv) => { const [k, v] = kv.split(':'); return [k, +v]; }));
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));
 const cmd = pos[0] || 'mirror';
@@ -188,6 +191,7 @@ function mirrorStats(kind, n, seed) {
   if (cfg.keep) out.push(chargeStats(games, () => true));
   if (cfg.momentum) out.push(momStats(games));
   if (cfg.momentum) out.push(stagStats(games));
+  if (cfg.wall) out.push(wallStats(games));
   if (cfg.bank === 'loserauto') out.push(autoStats(games));
   return out.join('\n');
 }
@@ -242,6 +246,31 @@ function momStats(games) {
   return `  momentum: plays basic ${pc(byCost[0])}, mid ${pc(byCost[1])}, committed ${pc(byCost[3])}; burnouts ${(burn / n).toFixed(2)} a game (a player who burned out won ${pct(burnWinner / Math.max(1, burnGames))} of ${burnGames}); ties decided by the marker ${pct(tieM / clashes)} of clashes; same type ${pct(sameType / clashes)}; mean |marker| ${(absM / clashes).toFixed(2)}; knockdowns ${(knocks / n).toFixed(2)}, absorbs ${(absorbs / n).toFixed(2)} a game; overshoots ${(ovEv / n).toFixed(2)} a game (${(ovCards / n).toFixed(2)} cards); marker at an end ${pct(atEnd / clashes)} of clashes
 ${zl}
   committed share by marker before the clash (your side +): ${Object.keys(commitAt).map(Number).sort((a, b) => a - b).map((k) => `${k > 0 ? '+' : ''}${k}: ${pct(commitAt[k][0] / commitAt[k][1])}`).join(', ')}`;
+}
+// Wall stats (1 Dec): cashes, splats, marker states, type mix by position (from each player's side).
+function wallStats(games) {
+  const n = games.length, L = cfg.wallTrack || 2;
+  let cashes = 0, cashCards = 0, splats = 0, selfSplats = 0, wins = 0, clashes = 0, big5 = 0;
+  const cashSize = {}, atPos = {}, mix = {};
+  const add = (k, t) => { const r = (mix[k] ||= { P: 0, B: 0, G: 0, n: 0 }); r[t]++; r.n++; };
+  for (const g of games) for (const e of g.log) {
+    clashes++;
+    const m0 = e.wallBefore ?? 0;
+    atPos[Math.abs(m0)] = (atPos[Math.abs(m0)] || 0) + 1;
+    for (let i = 0; i < 2; i++) { const mi = i === 1 ? m0 : -m0; add(mi, e.picks[i].type); } // + = marker towards your opponent's wall
+    if (e.res.w >= 0) {
+      wins++;
+      const s = e.wall || {};
+      if (s.cash) { cashes++; cashCards += s.cash; cashSize[s.cash] = (cashSize[s.cash] || 0) + 1; }
+      if (s.splat != null) { if (s.self) selfSplats++; else splats++; }
+      const l = 1 - e.res.w; if (e.res.dmg[l] + (s.hurt ? s.hurt[l] : 0) >= 5) big5++;
+    }
+  }
+  const sh = (r) => r ? ['P', 'B', 'G'].map((t) => ({ P: 'S', B: 'T', G: 'A' }[t] + ' ' + pct(r[t] / r.n))).join(' / ') + ` (${r.n})` : 'none';
+  const keys = Object.keys(mix).map(Number).sort((a, b) => a - b);
+  return `  wall: cashes ${(cashes / n).toFixed(2)} a game (${(cashCards / Math.max(1, cashes)).toFixed(2)} cards each; sizes ${Object.entries(cashSize).map(([k, c]) => k + ': ' + c).join(', ')}); wall splats ${(splats / n).toFixed(2)} a game, self (Armour into own wall) ${(selfSplats / n).toFixed(2)}; clashes costing the loser 5+ ${pct(big5 / Math.max(1, wins))}
+  marker before the clash: ${Object.keys(atPos).sort().map((k) => `|${k}| ${pct(atPos[k] / clashes)}`).join(', ')}
+  type mix by marker (your side, + = towards their wall): ${keys.map((k) => `${k > 0 ? '+' : ''}${k}: ${sh(mix[k])}`).join('; ')}`;
 }
 // Stagger stats (30 Nov). Also run on no-stagger arms for the swing and loss figures.
 function stagStats(games) {
