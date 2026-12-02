@@ -364,6 +364,7 @@ export function view(g, i) {
     round: g.round,
     myToken: g.token === i,
     opPlayed: op.played.slice(), // types the opponent has revealed this game (public)
+    opPlayedCards: (op.playedCards || []).slice(), // the cards they revealed, in order (public; 2 Dec, late)
     // momentum track (public): marker from my side (+ favours me), restrictions this clash, who lost last
     marker: i === 0 ? g.marker : -g.marker, myBurnt: g.burnt[i], opBurnt: g.burnt[1 - i], myKnocked: g.knocked[i], opKnocked: g.knocked[1 - i],
     lastLoserMe: g.lastLoser == null ? null : g.lastLoser === i,
@@ -407,7 +408,7 @@ export function playGame(spec, bots, R, cfg = {}) {
     const missing = views.map((v) => TYPES.filter((t) => !v.hand.some((c) => c.type === t)).length);
     if (cfg.momentum) views.forEach((v, i) => { v.fullHand = v.hand; v.hand = playable(v.hand, g.burnt[i], g.knocked[i]); });
     const picks = [asMove(bots[0].choose(views[0], R)), asMove(bots[1].choose(views[1], R))];
-    g.players.forEach((p, i) => p.played.push(picks[i].type));
+    g.players.forEach((p, i) => { p.played.push(picks[i].type); (p.playedCards ||= []).push(picks[i].cards ? picks[i].cards[0] : picks[i]); });
     let mom = null;
     const boost = cfg.zones ? zoneBoost(g.marker) : null; // zone read before the reveal
     const shown = [...picks]; // cards as played (the log keeps these; the zone bonus is in res.boosted)

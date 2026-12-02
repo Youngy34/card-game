@@ -62,8 +62,10 @@ function run(kindA, kindB, n, seed, seat = 0) {
     c.specs = seat === 0 ? [sa, sb] : [sb, sa];
   }
   if (opt('--startA')) c.startMarker = (seat === 0 ? 1 : -1) * +opt('--startA'); // side A starts with this much room
+  // --session (2 Dec, late): the same bot objects play the whole run, so a bot with memory (exploit) learns across games
+  const sess = args.includes('--session') ? (seat === 0 ? [makeBot(kindA), makeBot(kindB)] : [makeBot(kindB), makeBot(kindA)]) : null;
   for (let k = 0; k < n; k++) {
-    const bots = seat === 0 ? [makeBot(kindA), makeBot(kindB)] : [makeBot(kindB), makeBot(kindA)];
+    const bots = sess || (seat === 0 ? [makeBot(kindA), makeBot(kindB)] : [makeBot(kindB), makeBot(kindA)]);
     games.push(playGame(spec, bots, R, c));
   }
   return games;

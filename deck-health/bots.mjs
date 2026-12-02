@@ -51,7 +51,7 @@ export function winChanceF(me, op) {
 export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
   return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
-    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv };
+    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv, noWall: opts.noWall };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -159,10 +159,13 @@ function wallValue(v, a, b, cfg, ev) {
   const hx = W.x + (cfg.hitPlus || 0), wd = cfg.winDiscard ? 1 : 0; // 2 Dec: hit bonus; the winner's card used up
   let myLoss = meW ? wd : 1 + hx, opLoss = meW ? 1 + hx : wd;
   let m = v.marker;
-  const push = (dir) => { m += dir; if (m > L) { opLoss++; m = L; } else if (m < -L) { myLoss++; m = -L; } };
+  // nowall under costs (2 Dec, late): value the clash with the track switched off (no moves, cash or splats)
+  const blind = ev.noWall && cfg.costs;
+  if (blind) m = 0;
+  const push = blind ? () => {} : (dir) => { m += dir; if (m > L) { opLoss++; m = L; } else if (m < -L) { myLoss++; m = -L; } };
   if (W.type === 'P') push(meW ? 1 : -1);
   if (W.type === 'G') push(meW ? -1 : 1);
-  if (W.type === 'B') {
+  if (W.type === 'B' && !blind) {
     const onLoser = meW ? m > 0 : m < 0;
     const cash = cfg.wallCash === 'owner' ? (onLoser ? Math.abs(m) : 0) : Math.abs(m);
     if (meW) opLoss += cash; else myLoss += cash;
@@ -335,7 +338,7 @@ export function sound2Strategy(v, R, opts = {}) {
   const pay = A.mv.map((a) => B.mv.map((b) => outcomeValue(v, a, b, cfg, ev)));
   const rA = A.H.map((h) => new Float64Array(h.length));
   const rB = B.H.map((h) => new Float64Array(h.length));
-  const avg0 = new Float64Array(A.H[0].length);
+  const avg0 = new Float64Array(A.H[0].length), avgQ = new Float64Array(B.mv.length);
   const rm = (r) => {
     let z = 0;
     for (const x of r) z += x;
@@ -350,9 +353,21 @@ export function sound2Strategy(v, R, opts = {}) {
     A.H.forEach((h, s) => { let base = 0; h.forEach((c, i) => (base += sA[s][i] * uA[c])); h.forEach((c, i) => (rA[s][i] = Math.max(0, rA[s][i] + uA[c] - base))); });
     B.H.forEach((h, s) => { let base = 0; h.forEach((c, j) => (base += sB[s][j] * uB[c])); h.forEach((c, j) => (rB[s][j] = Math.max(0, rB[s][j] + uB[c] - base))); });
     for (let i = 0; i < avg0.length; i++) avg0[i] += t * sA[0][i];
+    if (opts.withQ) for (let b = 0; b < Q.length; b++) avgQ[b] += t * Q[b];
   }
   const z = avg0.reduce((s, x) => s + x, 0);
-  return { moves: mine[0], probs: Array.from(avg0, (x) => x / z) };
+  const out = { moves: mine[0], probs: Array.from(avg0, (x) => x / z) };
+  if (opts.withQ) {
+    // the opponent's solved mix over their possible moves, and my real hand's payoffs against each (exploiter)
+    const zq = avgQ.reduce((s, x) => s + x, 0);
+    out.opMoves = B.mv; out.Q = Array.from(avgQ, (x) => x / zq);
+    // U: the opponent playing any card in their (sampled) hand evenly
+    const U = new Array(B.mv.length).fill(0);
+    for (const h of B.H) for (const j of h) U[j] += 1 / h.length / B.H.length;
+    out.U = U;
+    out.pay = A.H[0].map((ai) => pay[ai]);
+  }
+  return out;
 }
 
 // Greedy over moves: the move with the best average value, assuming the opponent plays a single card
@@ -431,6 +446,95 @@ function randomDiscard(v, n, R) {
 }
 const rnd = (arr, R) => arr[Math.floor(R() * arr.length)];
 
+// ---- exploiter (2 Dec, late) ------------------------------------------------------------------
+// Plays Sound's mix, but tallies what the opponent reveals against what Sound expected them to play (E, the sum of
+// the solved mix Q's shares), at two levels:
+//   - type by board state (marker from their side; with costs, their meter 0 / 1–2 / 3), backed off to the whole
+//     memory's type ratio;
+//   - card class over the whole memory (type × light / heavy / costed: light = +1–2, heavy = +3 or more, costed =
+//     any cost), which catches a player who picks the wrong card within a type (v2, after the first ladder).
+// Model weight of an opponent move: Q × (state type ratio) × (class ratio ÷ type ratio), ratios (O + k) / (E + k).
+// It plays (1 − λ)·Sound + λ·the best response among Sound's own moves (share ≥ es), λ growing with how far the
+// model is from Q (total variation over tv0, full at tv0 + tvs) and with the clashes seen.
+// Memory lives on the bot: one game by default; sim.mjs --session keeps the bot for a run of games.
+// opts.etype: type-only (v1, as in the first ladder).
+const ETYPES = ['P', 'B', 'G', 'D'];
+const classOf = (c) => c.type + ((c.cost || 0) > 0 ? 'c' : c.x >= 3 ? 'h' : 'l');
+function exploitChooser(opts) {
+  const k = opts.ek ?? 2, tv0 = opts.tv0 ?? 0.06, tvs = opts.tvs ?? 0.15, nC = opts.nc ?? 1, es = opts.es ?? 0.03;
+  const useClass = !opts.etype;
+  const mem = { cells: new Map(), cls: new Map(), pending: null, LQ: 0, LU: 0 };
+  const cellOf = (v) => {
+    const m = -v.marker; // the marker from the opponent's side (+ = towards my wall)
+    if (!v.cfg.costs) return 'm' + m;
+    const om = v.opCharge || 0;
+    return 'm' + m + 'e' + (om === 0 ? 0 : om >= 3 ? 2 : 1);
+  };
+  const tally = (key) => { let c = mem.cells.get(key); if (!c) mem.cells.set(key, (c = { O: [0, 0, 0, 0], E: [0, 0, 0, 0], n: 0 })); return c; };
+  const ctally = (key) => { let c = mem.cls.get(key); if (!c) mem.cls.set(key, (c = { O: 0, E: 0 })); return c; };
+  return (v, R) => {
+    // record what they played last clash, against the state and Q stored then
+    const pc = v.opPlayedCards || [];
+    if (mem.pending && pc.length === mem.pending.len + 1) {
+      const card = pc[pc.length - 1], t = ETYPES.indexOf(card.type);
+      for (const key of [mem.pending.cell, 'all']) {
+        const c = tally(key); c.n++; if (t >= 0) c.O[t]++;
+        for (let i = 0; i < 4; i++) c.E[i] += mem.pending.q[i];
+      }
+      ctally(classOf(card)).O++;
+      for (const [ck, e] of mem.pending.qc) ctally(ck).E += e;
+      // which explains their card better: Sound's mix (Q) or any card evenly (U)? (log-likelihood by class)
+      const ck = classOf(card);
+      mem.LQ += Math.log(Math.max(0.02, mem.pending.qc.get(ck) || 0));
+      mem.LU += Math.log(Math.max(0.02, mem.pending.uc.get(ck) || 0));
+    }
+    mem.pending = null;
+    const st = sound2Strategy(v, R, { ...opts, withQ: true });
+    const qT = [0, 0, 0, 0], qc = new Map(), uc = new Map();
+    st.opMoves.forEach((b, j) => { const t = ETYPES.indexOf(b.type); if (t >= 0) qT[t] += st.Q[j]; const ck = classOf(b.cards ? b.cards[0] : b); qc.set(ck, (qc.get(ck) || 0) + st.Q[j]); uc.set(ck, (uc.get(ck) || 0) + st.U[j]); });
+    const cell = cellOf(v);
+    mem.pending = { len: pc.length, cell, q: qT, qc, uc };
+    const g = mem.cells.get('all'), c = mem.cells.get(cell);
+    let probs = st.probs;
+    if (g && g.n >= 2) {
+      const rG = g.O.map((o, i) => (o + k) / (g.E[i] + k));
+      const r = c ? c.O.map((o, i) => (o + k * rG[i]) / (c.E[i] + k)) : rG;
+      const rC = (ck) => { const x = mem.cls.get(ck); return x ? (x.O + k) / (x.E + k) : 1; };
+      const qm = st.Q.map((q, j) => {
+        const b = st.opMoves[j], t = ETYPES.indexOf(b.type);
+        let w = q * (r[t] ?? 1);
+        if (useClass && t >= 0) w *= rC(classOf(b.cards ? b.cards[0] : b)) / rG[t];
+        return w;
+      });
+      const zq = qm.reduce((s, x) => s + x, 0);
+      if (zq > 0) {
+        for (let j = 0; j < qm.length; j++) qm[j] /= zq;
+        // mix in 'any card evenly' by its posterior (prior 1 in 4); a sound player stays near 0
+        const pU = useClass && !opts.nounif ? 1 / (1 + 3 * Math.exp(mem.LQ - mem.LU)) : 0;
+        for (let j = 0; j < qm.length; j++) qm[j] = (1 - pU) * qm[j] + pU * st.U[j];
+        mem.pU = pU;
+        // distance from Q, measured over classes (types only in v1)
+        const dist = new Map();
+        st.opMoves.forEach((b, j) => { const key = useClass ? classOf(b.cards ? b.cards[0] : b) : b.type; dist.set(key, (dist.get(key) || 0) + qm[j] - st.Q[j]); });
+        let tv = 0; for (const x of dist.values()) tv += Math.abs(x); tv /= 2;
+        const nSeen = c ? c.n : 0;
+        const lam = Math.min(1, Math.max(0, (tv - tv0) / tvs)) * ((nSeen + g.n / 2) / (nSeen + g.n / 2 + nC));
+        if (lam > 0) {
+          const u = st.pay.map((row) => row.reduce((s, p, j) => s + qm[j] * p, 0));
+          // best response among the moves Sound itself plays (share ≥ es), so exploiting never reaches for a card
+          // Sound rates as a mistake (a wrong weight, a cost it wouldn't pay)
+          // (against a player who looks random, pU ≥ 0.5, any move)
+          const floor = mem.pU >= 0.5 ? -1 : es;
+          let bi = -1; for (let i = 0; i < u.length; i++) if (st.probs[i] >= floor && (bi < 0 || u[i] > u[bi])) bi = i;
+          if (bi < 0) { bi = 0; for (let i = 1; i < u.length; i++) if (u[i] > u[bi]) bi = i; }
+          probs = st.probs.map((p, i) => (1 - lam) * p + (i === bi ? lam : 0));
+        }
+      }
+    }
+    return pickWeighted(st.moves, probs, R);
+  };
+}
+
 // ---- bots ----------------------------------------------------------------------------------
 function makeBase(kind, opts = {}) {
   const sensible = { discard: (v, n, R, back) => soundDiscard(v, n, R, back), heal: (v) => soundHeal(v), keep: (v, m) => soundKeep(v, m) };
@@ -456,6 +560,8 @@ function makeBase(kind, opts = {}) {
         },
       };
     }
+    case 'exploit':
+      return { kind, ...sensible, choose: exploitChooser(opts), exploit: true };
     case 'cheat':
       return { kind, ...sensible, choose: (v, R) => pickWeighted(v.hand, soundStrategy(v, R, { ...opts, blind: 'cheat' }), R) };
     case 'rplay':
@@ -680,6 +786,10 @@ export function makeBot(kind, opts = {}) {
   for (const m of mods) if (/^sv[\d.]+$/.test(m)) o.sv = +m.slice(2); // value of a stagger card (threat)
   for (const m of mods) if (/^kw[\d.]+$/.test(m)) o.kw = +m.slice(2); // value of a step towards their wall
   for (const m of mods) if (/^mv[\d.]+$/.test(m)) o.mv = +m.slice(2); // value of a meter card (costs on)
+  // exploiter dials (2 Dec, late): ekX shrinkage, tvX threshold, tsX ramp, ncX confidence
+  for (const m of mods) { if (/^ek[\d.]+$/.test(m)) o.ek = +m.slice(2); if (/^tv[\d.]+$/.test(m)) o.tv0 = +m.slice(2); if (/^ts[\d.]+$/.test(m)) o.tvs = +m.slice(2); if (/^nc[\d.]+$/.test(m)) o.nc = +m.slice(2); if (/^es[\d.]+$/.test(m)) o.es = +m.slice(2); }
+  if (mods.includes('etype')) o.etype = true; // exploiter v1: types only
+  if (mods.includes('nounif')) o.nounif = true; // exploiter without the 'any card evenly' hypothesis
   const bot = makeBase(base, o);
   bot.kind = kind;
   // Momentum track: rules of thumb (random type; commit with room, play cheap when low), always cheapest, always dearest.
@@ -752,7 +862,9 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('dodgeany')) habit('D', () => true);
   // noknown (2 Dec): picks as if none of the opponent's hand cards were known (measures reading returned cards)
   if (mods.includes('noknown')) { const ch = bot.choose; bot.choose = (v, R) => ch({ ...v, opKnown: [] }, R); }
-  if (mods.includes('nowall')) { const ch = bot.choose; bot.choose = (v, R) => ch({ ...v, cfg: { ...v.cfg, wall: false } }, R); }
+  // nowall: without costs, picks with the non-wall value code (as simmed on 1 Dec); with costs, picks with the wall
+  // value code and the track switched off (fixed 2 Dec, late: the non-wall code ignores costs)
+  if (mods.includes('nowall')) { o.noWall = true; const ch = bot.choose; bot.choose = (v, R) => (v.cfg.costs ? ch(v, R) : ch({ ...v, cfg: { ...v.cfg, wall: false } }, R)); }
   if (mods.includes('throwcorner')) habit('B', (v) => v.marker <= -(v.cfg.wallTrack || 2));
   if (mods.includes('strikepress')) habit('P', (v) => v.marker >= 1);
   if (mods.includes('armourload')) habit('G', (v) => (v.myStag || 0) >= 2);
