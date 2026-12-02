@@ -76,12 +76,22 @@ function meterDeckN(lean, j, c, h) {
     return [...Array(l ? j - 1 : j).fill([t, 1, 1, 0, null]), ...Array(c).fill([t, 2, 2, 0, null]), [t, 2, 3, 1, null], ...Array(l ? h + 1 : h).fill([t, 4, 3, 0, null]), [t, 1, 4, 3, null]];
   });
 }
+// Dodge (2 Dec): a card that avoids every attack. dodgeDeck: per type j Jabs, c Crosses, Special, h Haymakers, Super,
+// plus d Dodges in the deck (type 'D', no speed or hit, cost 0).
+function dodgeDeck(lean, j, c, h, d) {
+  return [...meterDeckN(lean, j, c, h), ...Array(d).fill(['D', 9, 0, 0, null])];
+}
 const WD_SIZES = { 30: [4, 2, 2], 33: [5, 2, 2], 36: [5, 2, 3], 39: [5, 3, 3], 42: [6, 3, 3], 45: [6, 3, 4], 48: [7, 3, 4], 51: [7, 4, 4] };
 const wdDecks = {};
 for (const [n, [j, c, h]] of Object.entries(WD_SIZES)) {
   wdDecks[`m${n}_even`] = { tri: meterDeckN(null, j, c, h) };
   wdDecks[`m${n}_grappler`] = { tri: meterDeckN('B', j, c, h) };
   wdDecks[`m${n}_striker`] = { tri: meterDeckN('P', j, c, h) };
+}
+for (const [nm, j, d] of [['dg30', 3, 3], ['dg33', 4, 3], ['dg32', 4, 2]]) {
+  wdDecks[`${nm}_even`] = { tri: dodgeDeck(null, j, 2, 2, d) };
+  wdDecks[`${nm}_grappler`] = { tri: dodgeDeck('B', j, 2, 2, d) };
+  wdDecks[`${nm}_striker`] = { tri: dodgeDeck('P', j, 2, 2, d) };
 }
 export const DECKS = {
   ...wdDecks,
@@ -294,6 +304,8 @@ export function clash(a, b, discA = 1, discB = 1, cfg = {}, tok) {
   if (cfg.strike2) return strike2Clash(a, b);
   if (cfg.strike) return strikeClash(a, b);
   a = asMove(a); b = asMove(b);
+  // Dodge (2 Dec): avoids every attack; no winner (w = -3). dodge[i]: player i dodged.
+  if (a.type === 'D' || b.type === 'D') return { w: -3, dodge: [a.type === 'D', b.type === 'D'], dmg: [0, 0], heal: [0, 0] };
   const heal = cfg.heal !== false;
   const nA = a.cards.length, nB = b.cards.length;
   // guard1: two Guards meeting — nothing happens (w = -2), both cards go back.
@@ -448,6 +460,16 @@ export function playGame(spec, bots, R, cfg = {}) {
       for (const id of ids) p.known.delete(id);
     });
     if (cfg.costs) payCosts(g, picks, entry, bots, R);
+    if (res.w === -3) {
+      // Dodge: the dodger's card is used up (discarded); a dodged card goes back to its owner's hand face up (any
+      // cost stays spent). Dodge v Dodge: both discarded. No meter, no marker move, token unchanged.
+      g.players.forEach((p, i) => {
+        if (res.dodge[i]) p.discard.push(...picks[i].cards);
+        else for (const c of picks[i].cards) { p.hand.push(c); p.known.add(c.id); }
+      });
+      log.push(entry);
+      continue;
+    }
     if (cfg.keep && res.w >= 0) {
       resolveKeep(g, bots, picks, res, entry, R, cfg);
       log.push(entry);

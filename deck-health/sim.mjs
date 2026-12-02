@@ -106,7 +106,7 @@ function mirrorStats(kind, n, seed) {
   let bounces = 0, bothLose = 0, lostSum = 0;
   const perCard = {};
   let seat0 = 0, draws = 0, ties = 0, clashes = 0, heals = 0, capped = 0;
-  const xPlays = [0, 0, 0, 0, 0, 0, 0, 0], typePlays = { P: 0, B: 0, G: 0 };
+  const xPlays = [0, 0, 0, 0, 0, 0, 0, 0], typePlays = { P: 0, B: 0, G: 0, D: 0 };
   const within = {}; // type -> {light, heavy, other, n}
   let missingHands = 0, hands = 0, comebacks = 0, decided = 0, streakSum = 0;
   let exMoves = 0, exWins = 0, exLosses = 0, exTies = 0;
@@ -184,7 +184,7 @@ function mirrorStats(kind, n, seed) {
   out.push(`  ties ${pct(ties / clashes)} of clashes; heals ${(heals / n).toFixed(2)} a game; longest win streak ${(streakSum / n).toFixed(1)} on average`);
   out.push(`  plays by weight: +0 ${pct(xPlays[0] / plays)}, +1 ${pct(xPlays[1] / plays)}, +2 ${pct(xPlays[2] / plays)}`);
   if (cfg.ex) out.push(`  EX pairs: ${pct(exMoves / plays)} of moves (${(exMoves / n).toFixed(2)} a game); they win ${pct(exWins / Math.max(1, exMoves))}, lose ${pct(exLosses / Math.max(1, exMoves))}, tie ${pct(exTies / Math.max(1, exMoves))}`);
-  out.push(`  plays by type: ${TYPES.map((t) => `${t} ${pct(typePlays[t] / plays)}`).join(', ')}`);
+  out.push(`  plays by type: ${TYPES.map((t) => `${t} ${pct(typePlays[t] / plays)}`).join(', ')}${typePlays.D ? `, Dodge ${pct(typePlays.D / plays)}` : ''}`);
   for (const t of TYPES) if (within[t]) {
     const w = within[t];
     out.push(`  ${t} played while holding 2+ weights of it (${w.n}): lightest ${pct(w.light / w.n)}, heaviest ${pct(w.heavy / w.n)}${w.mid ? `, middle ${pct(w.mid / w.n)}` : ''}`);
@@ -201,6 +201,7 @@ function mirrorStats(kind, n, seed) {
   if (cfg.momentum) out.push(stagStats(games));
   if (cfg.wall) out.push(wallStats(games));
   if (cfg.costs) out.push(meterStats(games));
+  if (games.some((g) => g.log.some((e) => e.res.w === -3)) || /^dg/.test(deckName)) out.push(dodgeStats(games));
   if (cfg.bank === 'loserauto') out.push(autoStats(games));
   return out.join('\n');
 }
@@ -284,6 +285,34 @@ function wallStats(games) {
   type mix by marker (your side, + = towards their wall): ${keys.map((k) => `${k > 0 ? '+' : ''}${k}: ${sh(mix[k])}`).join('; ')}`;
 }
 // Meter stats (1 Dec, late): costed plays, how they were paid, meter flow, swing.
+// Dodge stats (2 Dec)
+function dodgeStats(games) {
+  const n = games.length;
+  let dodges = 0, both = 0, vCosted = 0, vSuper = 0, vFree = 0, costWasted = 0, costWastedH = 0, opM3 = 0, cornered = 0, inCentre = 0, discardedUnplayed = 0, heldEnd = 0;
+  const byOpMeter = {}; // opponent's meter before -> { plays, dodges }
+  for (const g of games) {
+    for (const e of g.log) {
+      for (let i = 0; i < 2; i++) {
+        const om = e.meterBefore ? e.meterBefore[1 - i] : 0, held = e.hands[i].some((c) => c.type === 'D');
+        if (held) { const r = (byOpMeter[om] ||= { held: 0, dodges: 0 }); r.held++; if (e.picks[i].type === 'D') r.dodges++; }
+      }
+      if (e.res.w !== -3) continue;
+      if (e.res.dodge[0] && e.res.dodge[1]) { both++; dodges += 2; continue; }
+      const d = e.res.dodge[0] ? 0 : 1, o = 1 - d, c = e.picks[o].cards ? e.picks[o].cards[0] : e.picks[o];
+      dodges++;
+      if (c.cost) { vCosted++; if (c.cost >= 3) vSuper++; costWasted += c.cost; costWastedH += e.paidHealth ? e.paidHealth[o] : 0; } else vFree++;
+      if ((e.meterBefore ? e.meterBefore[o] : 0) >= 3) opM3++;
+      const mk = d === 0 ? e.wallBefore : -e.wallBefore; // from the dodger's side
+      if (mk <= -2) cornered++; if (mk === 0) inCentre++;
+    }
+    for (const p of g.g.players) { const played = new Set(); for (const e of g.log) for (let i = 0; i < 2; i++) if (e.picks[i].type === 'D') played.add((e.picks[i].cards ? e.picks[i].cards[0] : e.picks[i]).id); discardedUnplayed += p.discard.filter((c) => c.type === 'D' && !played.has(c.id)).length; heldEnd += p.hand.filter((c) => c.type === 'D').length; }
+  }
+  const single = dodges - 2 * both;
+  const keys = Object.keys(byOpMeter).map(Number).sort((a, b) => a - b);
+  return `  dodge: ${(dodges / n / 2).toFixed(2)} played a player a game (Dodge v Dodge ${(both / n).toFixed(2)} a game); of single dodges: v a costed card ${pct(vCosted / Math.max(1, single))} (v a Super ${pct(vSuper / Math.max(1, single))}), v a free card ${pct(vFree / Math.max(1, single))}; they had 3 meter ${pct(opM3 / Math.max(1, single))}; dodger cornered ${pct(cornered / Math.max(1, single))}, at the centre ${pct(inCentre / Math.max(1, single))}
+  dodge: cost wasted by the dodged player ${(costWasted / n / 2).toFixed(2)} a player a game (${(costWastedH / n / 2).toFixed(2)} of it health); Dodges lost unplayed (discards/costs) ${(discardedUnplayed / n / 2).toFixed(2)}, in hand at the end ${(heldEnd / n / 2).toFixed(2)}
+  dodge rate when holding one, by their meter: ${keys.map((k) => `${k}: ${pct(byOpMeter[k].dodges / byOpMeter[k].held)} (${byOpMeter[k].held})`).join('; ')}`;
+}
 function meterStats(games) {
   const n = games.length;
   let plays = 0, costed = 0, costSum = 0, paidM = 0, paidH = 0, builtL = 0, builtA = 0, wasted = 0, big5 = 0, clashes = 0, endMeter = 0;

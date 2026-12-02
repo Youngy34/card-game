@@ -154,6 +154,7 @@ function wallValue(v, a, b, cfg, ev) {
   const A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b, L = cfg.wallTrack || 2;
   const kw = ev.kw ?? cfg.kw ?? 0.03;
   const r = clash(A, B, 0, 0, { token: true, heal: false }, v.myToken ? 0 : 1);
+  if (r.w === -3) return dodgeValue(v, A, B, cfg, ev, kw);
   const W = r.w === 0 ? A : B, meW = r.w === 0;
   const hx = W.x + (cfg.hitPlus || 0), wd = cfg.winDiscard ? 1 : 0; // 2 Dec: hit bonus; the winner's card used up
   let myLoss = meW ? wd : 1 + hx, opLoss = meW ? 1 + hx : wd;
@@ -184,6 +185,20 @@ function wallValue(v, a, b, cfg, ev) {
   if (meOut) return -1;
   if (cfg.costs) { const mv = ev.mv ?? cfg.mv ?? 0.5; return 2 * winChanceF(v.myDeck - myLoss - mv * opM, v.opDeck - opLoss - mv * myM) - 1 + kw * m; }
   return 2 * winChance(v.myDeck - myLoss, v.opDeck - opLoss) - 1 + kw * m;
+}
+// Dodge (2 Dec): the dodger loses their Dodge card; a dodged card comes back, but its cost is spent. No meter, no move.
+function dodgeValue(v, A, B, cfg, ev, kw) {
+  let myLoss = A.type === 'D' ? 1 : 0, opLoss = B.type === 'D' ? 1 : 0, myM = v.myCharge || 0, opM = v.opCharge || 0;
+  if (cfg.costs) {
+    const pa = Math.min(A.cost || 0, myM), pb = Math.min(B.cost || 0, opM);
+    myLoss += (A.cost || 0) - pa; opLoss += (B.cost || 0) - pb; myM -= pa; opM -= pb;
+  }
+  const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
+  if (meOut && opOut) return 0;
+  if (opOut) return 1;
+  if (meOut) return -1;
+  const mv = ev.mv ?? cfg.mv ?? 0.5;
+  return 2 * winChanceF(v.myDeck - myLoss - mv * opM, v.opDeck - opLoss - mv * myM) - 1 + kw * v.marker;
 }
 function outcomeValue(v, a, b, cfg, ev) {
   if (cfg && cfg.wall) return wallValue(v, a, b, cfg, ev || {});
@@ -356,7 +371,7 @@ export function greedyMove(v, R, { blind = false, allow = 'all', e = 0.15, reade
     let ws = ms.map((m) => [m, m.ex ? ep / pairs.length : (1 - ep) / singles.length]);
     if (reader) {
       // Reader: weight the opponent's cards by how often they've revealed each type this game (smoothed).
-      const cnt = { P: 1, B: 1, G: 1 };
+      const cnt = { P: 1, B: 1, G: 1, D: 1 };
       for (const t of v.opPlayed || []) cnt[t]++;
       ws = ws.map(([m, w]) => [m, w * cnt[m.type]]);
       const z = ws.reduce((a, [, w]) => a + w, 0);
@@ -382,7 +397,7 @@ function combos(arr, n) {
   return out;
 }
 function handScore(h) {
-  const types = new Set(h.map((c) => c.type)).size;
+  const types = new Set(h.filter((c) => c.type !== 'D').map((c) => c.type)).size + (h.some((c) => c.type === 'D') ? 0.6 : 0);
   const kinds = new Set(h.map((c) => c.type + c.x)).size;
   const sx = h.reduce((s, c) => s + c.x, 0);
   const sr = h.reduce((s, c) => s + c.rank, 0);
@@ -496,6 +511,9 @@ function makeBase(kind, opts = {}) {
         kind, ...sensible,
         choose(v, R) {
           const types = TYPES.filter((t) => v.hand.some((c) => c.type === t));
+          // Dodge rule of thumb (2 Dec): dodge when they can cover a Super from meter; never otherwise
+          const dg = v.hand.find((c) => c.type === 'D');
+          if (dg && ((v.opCharge || 0) >= 3 || !types.length)) return dg;
           const t = rnd(types, R);
           const cs = v.hand.filter((c) => c.type === t);
           if (t === 'P') return cs.sort((a, b) => a.rank - b.rank)[0];
@@ -726,6 +744,12 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('throwload')) habit('B', (v) => (v.opStag || 0) >= 2);
   // wall habits: nowall (picks as if there were no track; the track still applies), throwcorner (always a Throw
   // when cornered at your own wall), strikepress (always a Strike when the marker is on their side)
+  // Dodge habits (2 Dec): nododge — never a Dodge while holding another card; dodge3 — always a Dodge when they
+  // hold 3 meter; dodgecorner — always a Dodge when cornered at your own wall; dodgeany — a Dodge whenever held.
+  if (mods.includes('nododge')) { const ch = bot.choose; bot.choose = (v, R) => { const f = v.hand.filter((c) => c.type !== 'D'); return f.length && f.length < v.hand.length ? ch({ ...v, hand: f }, R) : ch(v, R); }; }
+  if (mods.includes('dodge3')) habit('D', (v) => (v.opCharge || 0) >= 3);
+  if (mods.includes('dodgecorner')) habit('D', (v) => v.marker <= -(v.cfg.wallTrack || 2));
+  if (mods.includes('dodgeany')) habit('D', () => true);
   // noknown (2 Dec): picks as if none of the opponent's hand cards were known (measures reading returned cards)
   if (mods.includes('noknown')) { const ch = bot.choose; bot.choose = (v, R) => ch({ ...v, opKnown: [] }, R); }
   if (mods.includes('nowall')) { const ch = bot.choose; bot.choose = (v, R) => ch({ ...v, cfg: { ...v.cfg, wall: false } }, R); }
