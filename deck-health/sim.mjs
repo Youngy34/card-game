@@ -37,6 +37,11 @@ if (args.includes('--wall')) { cfg.wall = true; cfg.wallTrack = +opt('--walltrac
 // Meter (1 Dec, late): --meter none|loser|armour|both turns on card costs (paid on reveal: meter, then hand, then
 // deck) and sets where meter comes from; --metercap 3; --mv 0.5 (bots' value of a meter card)
 if (opt('--meter')) { const m = opt('--meter'); cfg.costs = true; cfg.meterLoser = m === 'loser' || m === 'both'; cfg.meterArmour = m === 'armour' || m === 'both'; cfg.meterCap = +opt('--metercap', 3); if (opt('--mv') != null) cfg.mv = +opt('--mv'); }
+// Winner discards (2 Dec): --windiscard (the winner's card is used up too) --hitplus N (every hit +N)
+// --lastwinner (if both are out, the last clash's winner wins)
+if (args.includes('--windiscard')) cfg.winDiscard = true;
+if (opt('--hitplus') != null) cfg.hitPlus = +opt('--hitplus');
+if (args.includes('--lastwinner')) cfg.lastWinner = true;
 if (opt('--plus')) cfg.typePlus = Object.fromEntries(opt('--plus').split(',').map((kv) => { const [k, v] = kv.split(':'); return [k, +v]; }));
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));

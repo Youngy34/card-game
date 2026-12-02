@@ -155,7 +155,8 @@ function wallValue(v, a, b, cfg, ev) {
   const kw = ev.kw ?? cfg.kw ?? 0.03;
   const r = clash(A, B, 0, 0, { token: true, heal: false }, v.myToken ? 0 : 1);
   const W = r.w === 0 ? A : B, meW = r.w === 0;
-  let myLoss = meW ? 0 : 1 + W.x, opLoss = meW ? 1 + W.x : 0;
+  const hx = W.x + (cfg.hitPlus || 0), wd = cfg.winDiscard ? 1 : 0; // 2 Dec: hit bonus; the winner's card used up
+  let myLoss = meW ? wd : 1 + hx, opLoss = meW ? 1 + hx : wd;
   let m = v.marker;
   const push = (dir) => { m += dir; if (m > L) { opLoss++; m = L; } else if (m < -L) { myLoss++; m = -L; } };
   if (W.type === 'P') push(meW ? 1 : -1);
@@ -178,7 +179,7 @@ function wallValue(v, a, b, cfg, ev) {
     if (cfg.meterArmour && W.type === 'G') { if (meW) myM = Math.min(cap, myM + 1); else opM = Math.min(cap, opM + 1); }
   }
   const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
-  if (meOut && opOut) return 0;
+  if (meOut && opOut) return cfg.lastWinner ? (meW ? 1 : -1) : 0;
   if (opOut) return 1;
   if (meOut) return -1;
   if (cfg.costs) { const mv = ev.mv ?? cfg.mv ?? 0.5; return 2 * winChanceF(v.myDeck - myLoss - mv * opM, v.opDeck - opLoss - mv * myM) - 1 + kw * m; }
@@ -725,6 +726,8 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('throwload')) habit('B', (v) => (v.opStag || 0) >= 2);
   // wall habits: nowall (picks as if there were no track; the track still applies), throwcorner (always a Throw
   // when cornered at your own wall), strikepress (always a Strike when the marker is on their side)
+  // noknown (2 Dec): picks as if none of the opponent's hand cards were known (measures reading returned cards)
+  if (mods.includes('noknown')) { const ch = bot.choose; bot.choose = (v, R) => ch({ ...v, opKnown: [] }, R); }
   if (mods.includes('nowall')) { const ch = bot.choose; bot.choose = (v, R) => ch({ ...v, cfg: { ...v.cfg, wall: false } }, R); }
   if (mods.includes('throwcorner')) habit('B', (v) => v.marker <= -(v.cfg.wallTrack || 2));
   if (mods.includes('strikepress')) habit('P', (v) => v.marker >= 1);

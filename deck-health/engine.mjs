@@ -68,7 +68,23 @@ function meterDeck(lean, sp = [2, 4, 1], su = [0, 4, 2]) {
     return [...Array(l ? 2 : 3).fill([t, 1, 1, 0, null]), ...Array(2).fill([t, 2, 2, 0, null]), [t, ...sp, null], ...Array(l ? 3 : 2).fill([t, 4, 3, 0, null]), [t, ...su, null]];
   });
 }
+// Winner-discards test (2 Dec): meter decks with set counts per type — j Jabs, c Crosses, h Haymakers, plus one
+// Special (speed 3, +3, cost 1) and one Super (speed 4, +4, cost 3). Lean: one Jab swapped for a Haymaker.
+function meterDeckN(lean, j, c, h) {
+  return ['P', 'B', 'G'].flatMap((t) => {
+    const l = t === lean;
+    return [...Array(l ? j - 1 : j).fill([t, 1, 1, 0, null]), ...Array(c).fill([t, 2, 2, 0, null]), [t, 2, 3, 1, null], ...Array(l ? h + 1 : h).fill([t, 4, 3, 0, null]), [t, 1, 4, 3, null]];
+  });
+}
+const WD_SIZES = { 30: [4, 2, 2], 33: [5, 2, 2], 36: [5, 2, 3], 39: [5, 3, 3], 42: [6, 3, 3], 45: [6, 3, 4], 48: [7, 3, 4], 51: [7, 4, 4] };
+const wdDecks = {};
+for (const [n, [j, c, h]] of Object.entries(WD_SIZES)) {
+  wdDecks[`m${n}_even`] = { tri: meterDeckN(null, j, c, h) };
+  wdDecks[`m${n}_grappler`] = { tri: meterDeckN('B', j, c, h) };
+  wdDecks[`m${n}_striker`] = { tri: meterDeckN('P', j, c, h) };
+}
 export const DECKS = {
+  ...wdDecks,
   mc_even: { tri: meterDeck(null) },
   mc_grappler: { tri: meterDeck('B') },
   mc_striker: { tri: meterDeck('P') },
@@ -361,6 +377,7 @@ export function playGame(spec, bots, R, cfg = {}) {
     if (out[0] || out[1]) {
       let winner = out[0] && out[1] ? -1 : out[0] ? 1 : 0;
       if (winner === -1 && cfg.overshoot && log.length) { const o = log[log.length - 1].mom?.overshoot; if (o && (o[0] > 0) !== (o[1] > 0)) winner = o[0] > 0 ? 1 : 0; }
+      if (winner === -1 && cfg.lastWinner && log.length && log[log.length - 1].res.w >= 0) winner = log[log.length - 1].res.w; // both out: the last clash's winner wins (2 Dec page rule)
       if (winner === -1 && cfg.fasterWins && log.length) {
         const f = log[log.length - 1].res.first;
         if (f === 0 || f === 1) winner = f;
@@ -449,15 +466,16 @@ export function playGame(spec, bots, R, cfg = {}) {
         back = bots[w].keep ? bots[w].keep(view(g, w), picks[w], R) : picks[w].cards[0];
         W.discard.push(...picks[w].cards.filter((c) => c.id !== back.id));
       }
-      W.hand.push(back);
-      W.known.add(back.id);
+      // winDiscard (2 Dec): the winner's card is used up too (discarded face up), not taken back.
+      if (cfg.winDiscard) W.discard.push(back);
+      else { W.hand.push(back); W.known.add(back.id); }
       // Loser: card(s) + x from hand.
       if (cfg.meterLoser) {
         // meter (1 Dec, late): the loser's played card goes to their meter (discarded if full)
         const cap = cfg.meterCap ?? 3;
         if (L.charge.length < cap) { L.charge.push(...picks[l].cards); entry.meterLoser = l; } else { L.discard.push(...picks[l].cards); entry.meterWasted = l; }
       } else L.discard.push(...picks[l].cards);
-      let xHand = picks[w].x;
+      let xHand = picks[w].x + (cfg.hitPlus || 0); // hitPlus (2 Dec): every hit +N
       // stagger 'grey' (1 Dec): a winning Strike's +x goes from the top of the loser's deck to their stagger pile
       // instead of discards (any shortfall from hand).
       if (cfg.stagger && cfg.stagMode === 'grey' && picks[w].type === 'P') {
