@@ -1,6 +1,6 @@
 /* VOICE: a fight-night card table, carried over from the Branch A playtest page.
    IDEA: the HUD of a fighting game laid over a card table: opponent across the top, the clash in the middle, you below.
-   PICTURE: the table itself: the two revealed cards, the decks as health bars, the Charge meters.
+   PICTURE: the table itself: the two revealed cards, the decks as health bars, the wall track between the players.
    COLOUR and TYPE: one dark look; Strike red, Throw gold, Armour blue carry the colour; Big Shoulders over Barlow Semi Condensed.
    LAYOUT: board and hand on the left, notes and the round log on the right; one column under 960px. */
 :root {
@@ -106,17 +106,32 @@ button.card:disabled { cursor: default; }
 .hp-num { font-family: var(--font-display); font-weight: 900; font-size: 28px; line-height: 0.9; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hp-num small { font-size: 15px; color: var(--ink-3); font-weight: 700; }
 .hud-row { display: flex; gap: 10px 18px; flex-wrap: wrap; align-items: center; }
-.battery { position: relative; display: inline-flex; gap: 3px; padding: 3px; margin-right: 8px; border: 2px solid var(--line-2); border-radius: 4px; vertical-align: middle; }
-.battery::after { content: ''; position: absolute; right: -7px; top: 25%; width: 4px; height: 50%; background: var(--line-2); border-radius: 0 2px 2px 0; }
-.battery .cell { width: 12px; height: 18px; border-radius: 1px; background: var(--panel-2); }
-.battery .cell.on { background: var(--charge); }
-.battery.full { border-color: var(--charge); box-shadow: 0 0 10px rgba(201, 242, 75, 0.45); }
-.battery.full::after { background: var(--charge); }
 .count b { font-family: var(--font-display); font-weight: 900; font-size: 19px; font-variant-numeric: tabular-nums; }
 .opp-hand { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
 .opp-hand .card { --w: 96px; }
 .opp-hand .card-band span:last-child { display: none; }
 @media (max-width: 600px) { .top { position: static; } .opp-hand .card { --w: 76px; } .opp-hand .card-name { font-size: 1.15em; } }
+
+/* the wall track: your wall on the left, theirs on the right; each space shows what a Throw cashes there */
+.track { background: var(--panel); border: 1px solid var(--line); padding: 12px 14px; display: grid; gap: 8px; }
+.track-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 6px; align-items: stretch; }
+.wall { display: grid; align-content: center; justify-items: center; gap: 2px; text-align: center; padding: 6px 4px; background: repeating-linear-gradient(0deg, #3a3036 0 7px, #2a2228 7px 9px); border: 1px solid var(--line-2); font-size: 12px; font-weight: 700; line-height: 1.1; color: var(--ink-2); }
+.wall span { overflow-wrap: anywhere; }
+.wall b { font-family: var(--font-display); font-weight: 900; font-size: 14px; text-transform: uppercase; color: var(--ground); background: var(--bad); padding: 0 6px; letter-spacing: 0.04em; }
+.wall.hit { border-color: var(--bad); box-shadow: 0 0 12px rgba(255, 95, 107, 0.5); }
+.cells { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; }
+.cells .cell { position: relative; min-height: 56px; display: grid; place-items: center; background: var(--ground); border: 1px solid var(--line); }
+.cells .cell.mine { background: linear-gradient(90deg, rgba(255, 95, 107, 0.10), var(--ground)); }
+.cells .cell.theirs { background: linear-gradient(270deg, rgba(102, 199, 142, 0.10), var(--ground)); }
+.cells .cell.centre { border-color: var(--line-2); }
+.cells .cv { position: absolute; top: 3px; left: 5px; font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+.cells .mk { width: 26px; height: 26px; background: var(--ink); transform: rotate(45deg); box-shadow: 0 0 0 3px var(--ground), 0 0 14px rgba(242, 234, 223, 0.35); }
+.cells .mk.ghost { background: none; box-shadow: none; border: 2px dashed var(--ink-3); }
+.cells .cell.here { border-color: var(--ink-2); }
+.track-foot { display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; font-size: 14px; color: var(--ink-2); }
+.track-foot b { color: var(--ink); font-weight: 700; }
+.flag.wallf { background: var(--bad); color: var(--ground); }
+@media (max-width: 520px) { .track { padding: 10px; } .track-row { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 4px; } .cells { gap: 3px; } .cells .cell { min-height: 46px; } .cells .mk { width: 20px; height: 20px; } .wall { font-size: 11px; } .wall b { font-size: 13px; padding: 0 3px; } }
 
 .clash { background: var(--ground-2); border: 1px solid var(--line); padding: 16px; display: grid; gap: 14px; justify-items: center; }
 .clash-cards { display: flex; gap: 18px; align-items: center; justify-content: center; flex-wrap: wrap; }
@@ -147,7 +162,7 @@ button.card:disabled { cursor: default; }
 .log-row { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .log-row > b { font-family: var(--font-display); font-weight: 900; color: var(--ink-3); font-size: 16px; }
 .vsline { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.pool { display: grid; grid-template-columns: auto repeat(2, minmax(0, 1fr)); gap: 4px 10px; font-size: 14px; }
+.pool { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 4px 10px; font-size: 14px; }
 .pool .h { color: var(--ink-3); font-size: 13px; }
 .pool .t { display: flex; gap: 6px; align-items: center; }
 .tdot { display: inline-block; width: 10px; height: 10px; background: var(--tc); }

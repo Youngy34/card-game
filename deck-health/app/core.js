@@ -1,41 +1,49 @@
 // Guardbreakers, Branch B (deck as health): rules engine and partner bots for the playtest page.
-// No DOM here, so node can test it (app/test.mjs). Ported from deck-health/engine.mjs and bots.mjs
-// (29 Nov rules: automatic loser Charge, Super, Burst, 24-card decks).
+// No DOM here, so node can test it (app/test.mjs). Ported from deck-health/engine.mjs and bots.mjs.
+// 1 Dec rules: the wall track (no card costs; Strike pushes, Armour gives ground, Throw cashes the
+// distance from the centre and resets; pushed off your end, +1), 27-card no-cost decks, advantage token.
 
 export const TYPES = ['S', 'T', 'A'];
-export const BEATS = { S: 'T', T: 'A', A: 'S' }; // Strike beats Throw, Throw beats Armour, Armour beats Strike
+const BEATS = { S: 'T', T: 'A', A: 'S' }; // Strike beats Throw, Throw beats Armour, Armour beats Strike
 export const TYPE_NAME = { S: 'Strike', T: 'Throw', A: 'Armour' };
+export const RULES_ID = 'wall-1dec';
 
-export const DEFAULTS = {
-  hand: 5, deckSize: 24, superPrice: 3, chargeCap: 3, burst: true, burstPrice: 3, burstOrder: 'winner', token: true,
-};
+// track: steps from the centre to each end (2 = 5 spaces, 3 = 7). cashPer: cards per step on a Throw cash
+// (1 = the simmed rule; 2 = printed values 0 / 2 / 4). splat: pushed off your end costs you this many (0 = off).
+export const DEFAULTS = { hand: 5, track: 2, cashPer: 1, splat: 1 };
+export const TESTED = 'Tested settings: 5 spaces, Throw cashes 1 a step, wall splat +1, hand of 5, 27-card decks.';
 
-// ---- fighters ----------------------------------------------------------------------------------
-// Each type: half light (speed 1..n/2, +1), half heavy (+2). A fighter's lean adds +1 to one type.
+// ---- fighters and decks -------------------------------------------------------------------------------
+// Per type: 3 fast (speed 4, +1), 3 mid (speed 3, +2), 3 heavy (speed 1, +3) = 27 cards. Speed reads higher =
+// faster; the engine compares rank (lower = faster), as in the sim. A lean swaps a fast card for a heavy one.
 export const FIGHTERS = {
-  even: { id: 'even', name: 'Even', lean: null, blurb: 'No lean: every type hits +1 light, +2 heavy.' },
-  grappler: { id: 'grappler', name: 'Grappler', lean: 'T', blurb: 'Throws hit +1 harder (+2 light, +3 heavy).' },
-  striker: { id: 'striker', name: 'Striker', lean: 'S', blurb: 'Strikes hit +1 harder (+2 light, +3 heavy).' },
+  even: { id: 'even', name: 'Even', lean: null, blurb: 'Three fast, three mid, three heavy of each type.' },
+  grappler: { id: 'grappler', name: 'Grappler', lean: 'T', blurb: 'Leans Throw: two fast Throws and four heavy ones.' },
+  striker: { id: 'striker', name: 'Striker', lean: 'S', blurb: 'Leans Strike: two fast Strikes and four heavy ones.' },
 };
-const LIGHT = { S: ['Jab', 'Snap Kick', 'Elbow', 'Backfist'], T: ['Clinch', 'Hip Toss', 'Leg Sweep', 'Snap Throw'], A: ['Brace', 'Shoulder In', 'Iron Guard', 'Low Wall'] };
-const HEAVY = { S: ['Haymaker', 'Roundhouse', 'Uppercut', 'Spinning Heel'], T: ['Suplex', 'Piledriver', 'Powerbomb', 'Giant Swing'], A: ['Juggernaut', 'Rampart', 'Bull Rush', 'Fortress'] };
-export function decklist(fighterId, size = 24) {
+const NAMES = {
+  S: ['Jab', 'Cross', 'Haymaker'],
+  T: ['Clinch', 'Hip Toss', 'Suplex'],
+  A: ['Brace', 'Shoulder In', 'Juggernaut'],
+};
+const KINDS = [
+  { k: 0, rank: 1, speed: 4, x: 1, weight: 'Fast' },
+  { k: 1, rank: 2, speed: 3, x: 2, weight: 'Mid' },
+  { k: 2, rank: 4, speed: 1, x: 3, weight: 'Heavy' },
+];
+export function decklist(fighterId) {
   const f = FIGHTERS[fighterId] || FIGHTERS.even;
-  const per = Math.round(size / 3), half = Math.floor(per / 2);
   const out = [];
   let id = 0;
-  for (const t of TYPES)
-    for (let s = 1; s <= per; s++) {
-      const heavy = s > half;
-      const x = (heavy ? 2 : 1) + (f.lean === t ? 1 : 0);
-      const names = heavy ? HEAVY[t] : LIGHT[t];
-      const name = names[(heavy ? s - half - 1 : s - 1) % names.length];
-      out.push({ id: id++, type: t, rank: s, x, heavy, name });
-    }
+  for (const t of TYPES) {
+    const lean = f.lean === t, counts = [lean ? 2 : 3, 3, lean ? 4 : 3];
+    for (const K of KINDS) for (let n = 0; n < counts[K.k]; n++) out.push({ id: id++, type: t, rank: K.rank, speed: K.speed, x: K.x, weight: K.weight, heavy: K.k === 2, name: NAMES[t][K.k] });
+  }
   return out;
 }
+export const DECK_SIZE = 27;
 
-// ---- random -------------------------------------------------------------------------------------
+// ---- random -------------------------------------------------------------------------------------------
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -51,8 +59,8 @@ function shuffle(arr, R) {
   return arr;
 }
 
-// ---- the clash ----------------------------------------------------------------------------------
-// w: 0 or 1 (who wins), tokenUsed. tok: who holds the advantage token (0/1, relative to a, b).
+// ---- the clash ------------------------------------------------------------------------------------------
+// w: 0 or 1 (who wins). tok: who holds the advantage token (0/1, relative to a, b).
 export function clash(a, b, tok) {
   let w, tokenUsed = false, why;
   if (a.type !== b.type) { w = BEATS[a.type] === b.type ? 0 : 1; why = 'type'; }
@@ -61,34 +69,54 @@ export function clash(a, b, tok) {
   return { w, tokenUsed, why };
 }
 
-// ---- game state machine -------------------------------------------------------------------------
-// phases: 'pick' -> ('super' | 'burst' in rule order) -> 'discard' -> 'done' (round over) -> next round, or 'over'.
+// ---- the wall track -------------------------------------------------------------------------------------
+// G.marker runs -L..+L; + is towards player 1's wall (good for player 0). Only the winner moves it.
+// Returns { marker, hurt: [p0, p1], cash, splat (player or null), self, move } for the winning type.
+export function wallMove(marker, w, type, cfg) {
+  const L = cfg.track, l = 1 - w, toward = (i) => (i === 1 ? 1 : -1);
+  const hurt = [0, 0], s = { cash: 0, splat: null, self: false, move: 0 };
+  let m = marker;
+  const push = (dir) => {
+    s.move = dir;
+    const n = m + dir;
+    if (n > L) { hurt[1] += cfg.splat; s.splat = 1; m = L; } else if (n < -L) { hurt[0] += cfg.splat; s.splat = 0; m = -L; } else m = n;
+    if (s.splat !== null && !cfg.splat) s.splat = null; // splat off: the marker just stops at the end
+  };
+  if (type === 'S') push(toward(l));
+  if (type === 'A') { push(toward(w)); if (s.splat === w) s.self = true; }
+  if (type === 'T') { s.cash = Math.abs(m) * cfg.cashPer; hurt[l] += s.cash; s.move = -m; m = 0; }
+  return { ...s, marker: m, hurt };
+}
+// What a Throw would cash now, and the space values from the centre out (for the board).
+export const cashAt = (marker, cfg) => Math.abs(marker) * cfg.cashPer;
+
+// ---- game state machine -----------------------------------------------------------------------------------
+// phases: 'pick' -> 'discard' (whoever owes cards from hand; both can) -> 'done' (round over) -> next round, or 'over'.
 export function newGame({ fighters = ['even', 'even'], names = ['Player 1', 'Player 2'], settings = {}, seed = Date.now() } = {}) {
   const cfg = { ...DEFAULTS, ...settings };
   const R = rng(seed);
   const players = [0, 1].map((i) => {
-    const deck = shuffle(decklist(fighters[i], cfg.deckSize), R);
-    return { name: names[i], fighter: fighters[i], deck, hand: [], known: new Set(), discard: [], charge: [], played: [] };
+    const deck = shuffle(decklist(fighters[i]), R);
+    return { name: names[i], fighter: fighters[i], deck, hand: [], known: new Set(), discard: [], played: [] };
   });
-  const G = { cfg, seed, R, players, round: 0, token: R() < 0.5 ? 0 : 1, phase: 'start', picks: [null, null], rounds: [], winner: null, cur: null };
+  const G = { rules: RULES_ID, cfg, seed, R, players, round: 0, token: R() < 0.5 ? 0 : 1, marker: 0, phase: 'start', picks: [null, null], rounds: [], winner: null, cur: null };
   return startRound(G);
 }
 
-export function startRound(G) {
+function startRound(G) {
   const need = G.players.map((p) => G.cfg.hand - p.hand.length);
   const out = G.players.map((p, i) => need[i] > p.deck.length);
   if (out[0] || out[1]) {
-    // With one loser a clash, only one player can be out (a Burst or a Super can't knock both out).
     G.winner = out[0] && out[1] ? -1 : out[0] ? 1 : 0;
     G.phase = 'over';
     G.outReason = G.winner >= 0 ? `${G.players[1 - G.winner].name} can't draw back up to ${G.cfg.hand}` : 'both out';
     return G;
   }
-  G.players.forEach((p, i) => { for (let k = 0; k < need[i]; k++) { const c = p.deck.pop(); p.hand.push(c); } });
+  G.players.forEach((p, i) => { for (let k = 0; k < need[i]; k++) p.hand.push(p.deck.pop()); });
   G.round++;
   G.picks = [null, null];
   G.phase = 'pick';
-  G.cur = { round: G.round, drew: need, deckStart: G.players.map((p) => p.deck.length), chargeStart: G.players.map((p) => p.charge.length), tokenStart: G.token, notes: [] };
+  G.cur = { round: G.round, drew: need, deckStart: G.players.map((p) => p.deck.length), tokenStart: G.token, markerStart: G.marker };
   return G;
 }
 
@@ -104,86 +132,52 @@ export function pick(G, i, cardId) {
 function reveal(G) {
   const [a, b] = G.picks;
   const r = clash(a, b, G.token);
-  const w = r.w, l = 1 - w;
+  const w = r.w, l = 1 - w, W = G.players[w], L = G.players[l];
   if (r.tokenUsed) G.token = 1 - G.token;
   G.players.forEach((p, i) => {
     p.hand = p.hand.filter((h) => h.id !== G.picks[i].id);
     p.known.delete(G.picks[i].id);
     p.played.push(G.picks[i].type);
   });
-  const x = G.picks[w].x;
-  Object.assign(G.cur, { picks: [a, b], w, why: r.why, tokenUsed: r.tokenUsed, x, super: false, burst: false, superAsked: false, burstAsked: false });
-  G.phase = nextDecision(G);
+  const cW = G.picks[w], cL = G.picks[l], x = cW.x;
+  // The winner's card goes back to their hand, face up; the loser's is discarded.
+  W.hand.push(cW); W.known.add(cW.id);
+  L.discard.push(cL);
+  const wall = wallMove(G.marker, w, cW.type, G.cfg);
+  G.marker = wall.marker;
+  // Cards owed: the loser the +x then any cash or splat; the winner only a splat into their own wall.
+  // Each comes from hand first, then the top of the deck.
+  const owe = [0, 0];
+  owe[l] = x + wall.hurt[l];
+  owe[w] = wall.hurt[w];
+  const fromHand = [0, 1].map((i) => Math.min(owe[i], G.players[i].hand.length));
+  const fromDeck = [0, 1].map((i) => owe[i] - fromHand[i]);
+  Object.assign(G.cur, { picks: [a, b], w, why: r.why, tokenUsed: r.tokenUsed, x, wall, owe, fromHand, fromDeck, discarded: [[], []], pending: [0, 1].filter((i) => fromHand[i] > 0) });
+  G.phase = G.cur.pending.length ? 'discard' : finish(G);
   return G;
 }
 
-export const canSuper = (G) => G.cur && G.players[G.cur.w].charge.length >= G.cfg.superPrice && G.cfg.superPrice > 0;
-export const canBurst = (G) => G.cur && G.cfg.burst && G.players[1 - G.cur.w].charge.length >= G.cfg.burstPrice;
-function nextDecision(G) {
-  const c = G.cur;
-  const order = G.cfg.burstOrder === 'loser' ? ['burst', 'super'] : ['super', 'burst'];
-  for (const d of order) {
-    if (d === 'super' && !c.superAsked && !c.burst && canSuper(G)) return 'super';
-    if (d === 'burst' && !c.burstAsked && canBurst(G)) return 'burst';
-  }
-  return toDiscard(G);
-}
-export function decideSuper(G, yes) {
-  if (G.phase !== 'super') throw new Error('no Super to decide');
-  const c = G.cur, W = G.players[c.w];
-  c.superAsked = true;
-  if (yes) { W.discard.push(...W.charge.splice(0, G.cfg.superPrice)); c.super = true; }
-  G.phase = nextDecision(G);
-  return G;
-}
-export function decideBurst(G, yes) {
-  if (G.phase !== 'burst') throw new Error('no Burst to decide');
-  const c = G.cur, L = G.players[1 - c.w];
-  c.burstAsked = true;
-  if (yes) { L.discard.push(...L.charge.splice(0, G.cfg.burstPrice)); c.burst = true; }
-  G.phase = nextDecision(G);
-  return G;
-}
-// How many cards the loser discards from hand, and how many more come off the deck.
-export function damage(G) {
-  const c = G.cur, L = G.players[1 - c.w];
-  if (c.burst) return { fromHand: 0, fromDeck: 0, total: 0 };
-  const total = c.super ? c.x * 2 : c.x;
-  const fromHand = Math.min(total, L.hand.length);
-  return { fromHand, fromDeck: total - fromHand, total };
-}
-function toDiscard(G) {
-  const d = damage(G);
-  G.cur.damage = d;
-  return d.fromHand > 0 ? 'discard' : finish(G);
-}
-export function discard(G, ids) {
-  if (G.phase !== 'discard') throw new Error('not discarding');
-  const L = G.players[1 - G.cur.w];
-  if (ids.length !== G.cur.damage.fromHand) throw new Error('wrong number of discards');
-  G.cur.discarded = [];
+export function discard(G, i, ids) {
+  if (G.phase !== 'discard' || !G.cur.pending.includes(i)) throw new Error('not discarding');
+  const P = G.players[i];
+  if (ids.length !== G.cur.fromHand[i]) throw new Error('wrong number of discards');
   for (const id of ids) {
-    const k = L.hand.findIndex((h) => h.id === id);
+    const k = P.hand.findIndex((h) => h.id === id);
     if (k < 0) throw new Error('discard not in hand');
-    const [c] = L.hand.splice(k, 1);
-    L.known.delete(c.id); L.discard.push(c); G.cur.discarded.push(c);
+    const [c] = P.hand.splice(k, 1);
+    P.known.delete(c.id); P.discard.push(c); G.cur.discarded[i].push(c);
   }
-  G.phase = finish(G);
+  G.cur.pending = G.cur.pending.filter((j) => j !== i);
+  if (!G.cur.pending.length) G.phase = finish(G);
   return G;
 }
 function finish(G) {
-  const c = G.cur, w = c.w, l = 1 - w, W = G.players[w], L = G.players[l];
-  const cW = c.picks[w], cL = c.picks[l];
-  c.overflow = [];
-  for (let k = 0; k < (c.damage?.fromDeck || 0) && L.deck.length; k++) { const d = L.deck.pop(); L.discard.push(d); c.overflow.push(d); }
-  // The loser's played card goes to their Charge pile (discarded on a Burst, or if Charge is full).
-  if (c.burst) { L.discard.push(cL); c.loserCard = 'discarded (Burst)'; }
-  else if (L.charge.length < G.cfg.chargeCap) { L.charge.push(cL); c.loserCard = 'to Charge'; }
-  else { L.discard.push(cL); c.loserCard = 'discarded (Charge full)'; }
-  W.hand.push(cW); W.known.add(cW.id);
-  c.lost = (c.burst ? 1 : c.x * (c.super ? 2 : 1) + 1);
+  const c = G.cur;
+  c.overflow = [[], []];
+  for (let i = 0; i < 2; i++) { const P = G.players[i]; for (let k = 0; k < c.fromDeck[i] && P.deck.length; k++) { const d = P.deck.pop(); P.discard.push(d); c.overflow[i].push(d); } }
+  c.lost = [0, 1].map((i) => c.owe[i] + (i === c.w ? 0 : 1)); // health lost this clash (the loser's played card too)
+  c.markerEnd = G.marker;
   c.deckEnd = G.players.map((p) => p.deck.length - Math.max(0, G.cfg.hand - p.hand.length)); // health after drawing up (below 0: out)
-  c.chargeEnd = G.players.map((p) => p.charge.length);
   G.rounds.push(c);
   return 'done';
 }
@@ -191,25 +185,20 @@ function finish(G) {
 export function health(G, i) { const p = G.players[i]; return G.phase === 'done' ? p.deck.length - Math.max(0, G.cfg.hand - p.hand.length) : p.deck.length; }
 export function nextRound(G) { if (G.phase !== 'done') throw new Error('round not done'); return startRound(G); }
 
-// What player i can see (the sim's view, so the bots work unchanged).
+// What player i can see. marker: + = towards the other player's wall.
 export function view(G, i) {
   const me = G.players[i], op = G.players[1 - i];
   return {
     me: i, hand: me.hand.slice(), myKnown: new Set(me.known), myDeck: me.deck.length, myDiscard: me.discard.slice(),
     opDeck: op.deck.length, opKnown: op.hand.filter((c) => op.known.has(c.id)), opHandSize: op.hand.length, opDiscard: op.discard.slice(),
-    myDecklist: decklist(me.fighter, G.cfg.deckSize), opDecklist: decklist(op.fighter, G.cfg.deckSize),
+    myDecklist: decklist(me.fighter), opDecklist: decklist(op.fighter),
     round: G.round, myToken: G.token === i, opPlayed: op.played.slice(),
-    myCharge: me.charge.length, opCharge: op.charge.length, myChargeCards: me.charge.slice(), opChargeCards: op.charge.slice(),
-    cfg: simCfg(G.cfg),
+    marker: i === 0 ? G.marker : -G.marker,
+    cfg: G.cfg,
   };
 }
-// The sim's names for the same rules.
-export function simCfg(cfg) {
-  return { keep: true, bank: 'loserauto', token: true, heal: false, hand: cfg.hand, superPrice: cfg.superPrice, chargeCap: cfg.chargeCap,
-    burstPrice: cfg.burst ? cfg.burstPrice : 0, burstOrder: cfg.burstOrder, kmode: 'threat', k: 0.6 };
-}
 
-// ---- value function (from bots.mjs) -------------------------------------------------------------
+// ---- value function (from bots.mjs) -------------------------------------------------------------------------
 const DIST = [[1, 0.3], [2, 0.4], [3, 0.3]];
 const MAXH = 40;
 const WT = [];
@@ -221,56 +210,31 @@ for (let s = 0; s <= 2 * MAXH; s++)
     for (const [d, p] of DIST) { v += 0.5 * p * (d > a ? 0 : WT[a - d][b]); v += 0.5 * p * (d > b ? 1 : WT[a][b - d]); }
     WT[a][b] = v;
   }
-export function winChanceF(me, op) {
-  me = Math.max(0, Math.min(MAXH, me)); op = Math.max(0, Math.min(MAXH, op));
-  const a = Math.floor(me), b = Math.floor(op), fa = me - a, fb = op - b;
-  const a1 = Math.min(MAXH, a + 1), b1 = Math.min(MAXH, b + 1);
-  return (1 - fa) * (1 - fb) * WT[a][b] + fa * (1 - fb) * WT[a1][b] + (1 - fa) * fb * WT[a][b1] + fa * fb * WT[a1][b1];
-}
-function evOf(v, opts = {}) {
-  const k = opts.k ?? v.cfg.k ?? 0.6;
-  return { k, kOp: k, mySuper: !opts.noSuper, opSuper: true, myBurst: !opts.noBurst, opBurst: true };
-}
-// Charge counted as a threat to the other player's health (it can't keep you alive).
-function stateValue(myDeck, opDeck, myCh, opCh, ev) {
-  if (myDeck < 0) return -1;
-  if (opDeck < 0) return 1;
-  return 2 * winChanceF(myDeck - ev.kOp * opCh, opDeck - ev.k * myCh) - 1;
-}
-// Super / Burst subgame after a clash won by side w (0 = me) with +x. Returns my value (null = not possible).
-function sbValue(st, w, x, cfg, ev, S, B) {
-  const price = cfg.superPrice || 0, bp = cfg.burstPrice, cap = cfg.chargeCap ?? Infinity, me = w === 0;
-  const Wd = me ? st.myDeck : st.opDeck, Wc = me ? st.myCh : st.opCh, Ld = me ? st.opDeck : st.myDeck, Lc = me ? st.opCh : st.myCh;
-  if (S && !(price && Wc >= price && (me ? ev.mySuper : ev.opSuper))) return null;
-  if (B && !(bp && Lc >= bp && (me ? ev.opBurst : ev.myBurst))) return null;
-  const loss = B ? 1 : x + 1 + (S ? x : 0);
-  const wc = S ? Wc - price : Wc, lc = B ? Lc - bp : Math.min(cap, Lc + 1);
-  if (loss > Ld) return me ? 1 : -1;
-  return me ? stateValue(Wd, Ld - loss, wc, lc, ev) : stateValue(Ld - loss, Wd, lc, wc, ev);
-}
-function subgame(st, w, x, cfg, ev) {
-  const me = w === 0, ok = (vs) => vs.filter((u) => u !== null);
-  const winBest = (vs) => (me ? Math.max(...vs) : Math.min(...vs));
-  const losBest = (vs) => (me ? Math.min(...vs) : Math.max(...vs));
-  if (cfg.burstOrder === 'loser')
-    return losBest(ok([0, 1].map((B) => { const r = ok([0, 1].map((S) => sbValue(st, w, x, cfg, ev, S, B))); return r.length ? winBest(r) : null; })));
-  return winBest(ok([0, 1].map((S) => { const r = ok([0, 1].map((B) => sbValue(st, w, x, cfg, ev, S, B))); return r.length ? losBest(r) : null; })));
-}
-function outcomeValue(v, a, b, ev) {
-  const r = clash(a, b, v.myToken ? 0 : 1);
-  const st = { myDeck: v.myDeck, opDeck: v.opDeck, myCh: v.myCharge, opCh: v.opCharge };
-  return subgame(st, r.w, r.w === 0 ? a.x : b.x, v.cfg, ev);
-}
+export function winChance(me, op) { return WT[Math.min(MAXH, me)][Math.min(MAXH, op)]; }
 
-// ---- sampling hands from public information -----------------------------------------------------
-function sampleHands(v, R, S, blind) {
-  const gone = new Set([...v.opDiscard, ...v.opChargeCards].map((c) => c.id));
-  const known = blind ? [] : v.opKnown;
-  for (const c of known) gone.add(c.id);
+// The value of a clash for me (−1..1): health-based win chance after the clash, plus kw for each step the
+// marker ends towards their wall (the sim's wallValue; kw 0.03 as in the 1 Dec runs).
+const KW = 0.03;
+export function wallValue(v, a, b, kw = KW) {
+  const cfg = v.cfg, r = clash(a, b, v.myToken ? 0 : 1), meW = r.w === 0, W = meW ? a : b;
+  const wm = wallMove(v.marker, r.w, W.type, cfg); // marker from my side: + towards their wall, so I am player 0
+  const myLoss = (meW ? 0 : 1 + W.x) + wm.hurt[0], opLoss = (meW ? 1 + W.x : 0) + wm.hurt[1];
+  const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
+  if (meOut && opOut) return 0;
+  if (opOut) return 1;
+  if (meOut) return -1;
+  return 2 * winChance(v.myDeck - myLoss, v.opDeck - opLoss) - 1 + kw * wm.marker;
+}
+const outcomeValue = (v, a, b) => wallValue(v, a, b);
+
+// ---- sampling hands from public information -----------------------------------------------------------------
+function sampleHands(v, R, S) {
+  const gone = new Set(v.opDiscard.map((c) => c.id));
+  for (const c of v.opKnown) gone.add(c.id);
   const pool = v.opDecklist.filter((c) => !gone.has(c.id));
-  const slots = v.opHandSize - known.length, hands = [];
+  const slots = v.opHandSize - v.opKnown.length, hands = [];
   for (let s = 0; s < S; s++) {
-    const p = pool.slice(), h = known.slice();
+    const p = pool.slice(), h = v.opKnown.slice();
     for (let k = 0; k < slots && p.length; k++) { const j = Math.floor(R() * p.length); h.push(p[j]); p[j] = p[p.length - 1]; p.pop(); }
     hands.push(h);
   }
@@ -278,7 +242,7 @@ function sampleHands(v, R, S, blind) {
 }
 function sampleMine(v, R, S) {
   const known = v.hand.filter((c) => v.myKnown.has(c.id));
-  const gone = new Set([...v.myDiscard, ...v.myChargeCards, ...known].map((c) => c.id));
+  const gone = new Set([...v.myDiscard, ...known].map((c) => c.id));
   const pool = v.myDecklist.filter((c) => !gone.has(c.id));
   const out = [v.hand];
   for (let s = 1; s < S; s++) {
@@ -289,13 +253,13 @@ function sampleMine(v, R, S) {
   return out;
 }
 
-// Sound: a two-sided equilibrium of the clash (regret matching), Super and Burst in the payoffs.
-export function soundStrategy(v, R, opts = {}) {
-  const S = opts.samples || 30, T = opts.iters || 300, ev = evOf(v, opts);
+// Sound (Medium): a two-sided equilibrium of the clash (regret matching), the track in the payoffs.
+function soundStrategy(v, R, opts = {}) {
+  const S = opts.samples || 30, T = opts.iters || 300;
   const mine = sampleMine(v, R, S), theirs = sampleHands(v, R, S);
   const idx = (hs) => { const m = new Map(), mv = []; for (const h of hs) for (const x of h) if (!m.has(x.id)) { m.set(x.id, mv.length); mv.push(x); } return { mv, H: hs.map((h) => h.map((x) => m.get(x.id))) }; };
   const A = idx(mine), B = idx(theirs);
-  const pay = A.mv.map((a) => B.mv.map((b) => outcomeValue(v, a, b, ev)));
+  const pay = A.mv.map((a) => B.mv.map((b) => outcomeValue(v, a, b)));
   const rA = A.H.map((h) => new Float64Array(h.length)), rB = B.H.map((h) => new Float64Array(h.length));
   const avg0 = new Float64Array(A.H[0].length);
   const rm = (r) => { let z = 0; for (const x of r) z += x; return Array.from(r, (x) => (z > 0 ? x / z : 1 / r.length)); };
@@ -312,16 +276,16 @@ export function soundStrategy(v, R, opts = {}) {
   const z = avg0.reduce((s, x) => s + x, 0);
   return { cards: mine[0], probs: Array.from(avg0, (x) => x / z) };
 }
-// Reader: the best card against the opponent's possible hands, weighting their cards by the types
+// Reader (Hard): the best card against the opponent's possible hands, weighting their cards by the types
 // they've revealed this game (it punishes habits).
-export function readerMove(v, R, opts = {}) {
-  const ev = evOf(v, opts), hands = sampleHands(v, R, 40);
+function readerMove(v, R) {
+  const hands = sampleHands(v, R, 40);
   const cnt = { S: 1, T: 1, A: 1 };
   for (const t of v.opPlayed) cnt[t]++;
   let best = null, bv = -Infinity;
   for (const a of v.hand) {
     let u = 0;
-    for (const h of hands) { const z = h.reduce((s, c) => s + cnt[c.type], 0); for (const b of h) u += (cnt[b.type] / z) * outcomeValue(v, a, b, ev); }
+    for (const h of hands) { const z = h.reduce((s, c) => s + cnt[c.type], 0); for (const b of h) u += (cnt[b.type] / z) * outcomeValue(v, a, b); }
     if (u > bv) { bv = u; best = a; }
   }
   return best;
@@ -332,7 +296,7 @@ function pickWeighted(items, weights, R) {
   return items[items.length - 1];
 }
 
-// ---- discards: keep every type, then variety, then weight ---------------------------------------
+// ---- discards: keep every type, then variety, then weight -----------------------------------------------------
 function combos(arr, n) {
   if (n === 0) return [[]];
   if (arr.length < n) return [];
@@ -344,43 +308,20 @@ function handScore(h) {
   const types = new Set(h.map((c) => c.type)).size, kinds = new Set(h.map((c) => c.type + c.x)).size;
   return 10 * types + 3 * kinds + 0.5 * h.reduce((s, c) => s + c.x, 0) - 0.01 * h.reduce((s, c) => s + c.rank, 0);
 }
-export function soundDiscard(hand, n) {
+function soundDiscard(hand, n) {
   let best = null, bs = -Infinity;
   for (const d of combos(hand, n)) { const ids = new Set(d.map((c) => c.id)); const s = handScore(hand.filter((c) => !ids.has(c.id))); if (s > bs) { bs = s; best = d; } }
   return best;
 }
 
-// ---- Super and Burst decisions --------------------------------------------------------------------
-// gap: win-chance points by which doing it beats not doing it (the partner's own view).
-export function superChoice(v, x, opts = {}) {
-  const ev = evOf(v, opts), cfg = v.cfg, st = { myDeck: v.myDeck, opDeck: v.opDeck, myCh: v.myCharge, opCh: v.opCharge };
-  const val = (S) => {
-    if (cfg.burstOrder === 'loser' || !cfg.burstPrice) return sbValue(st, 0, x, cfg, ev, S, 0);
-    return Math.min(...[0, 1].map((B) => sbValue(st, 0, x, cfg, ev, S, B)).filter((u) => u !== null));
-  };
-  const gap = ((val(1) - val(0)) / 2) * 100;
-  return { yes: gap > 0, gap };
-}
-export function burstChoice(v, x, superUsed, opts = {}) {
-  const ev = evOf(v, opts), cfg = v.cfg, st = { myDeck: v.myDeck, opDeck: v.opDeck, myCh: v.myCharge, opCh: v.opCharge };
-  const val = (B) => {
-    if (cfg.burstOrder === 'loser') return Math.min(...[0, 1].map((S) => sbValue(st, 1, x, cfg, ev, S, B)).filter((u) => u !== null));
-    const s2 = superUsed ? { ...st, opCh: st.opCh + (cfg.superPrice || 0) } : st; // the Super's Charge is already spent
-    return sbValue(s2, 1, x, cfg, ev, superUsed ? 1 : 0, B);
-  };
-  const gap = ((val(1) - val(0)) / 2) * 100;
-  return { yes: gap > 0, gap };
-}
-
-// ---- partner levels -------------------------------------------------------------------------------
+// ---- partner levels ---------------------------------------------------------------------------------------------
 export const LEVELS = {
-  easy: { name: 'Easy', blurb: 'Rules of thumb: a random type it holds; Supers heavy wins and lethal, but not into a full meter; Bursts Supered or heavy hits.' },
-  medium: { name: 'Medium', blurb: 'Plays the soundest mix (an equilibrium): hard to exploit, but it never punishes your habits.' },
-  hard: { name: 'Hard', blurb: 'Reads you: weights your cards by the types you have shown this game, and plays the best answer.' },
+  easy: { name: 'Easy', blurb: 'Rules of thumb: a random type it holds (its fastest Strike, its heaviest Throw, any Armour). Ignores the track.' },
+  medium: { name: 'Medium', blurb: 'Plays the soundest mix for the board (an equilibrium): hard to exploit, but it never punishes your habits.' },
+  hard: { name: 'Hard', blurb: 'Reads you: weights your cards by the types you have shown this game, and plays the best answer for the board.' },
 };
 const rnd = (arr, R) => arr[Math.floor(R() * arr.length)];
 export function makeBot(level) {
-  const thumb = level === 'easy';
   return {
     level,
     choose(v, R) {
@@ -394,33 +335,19 @@ export function makeBot(level) {
       return rnd(cs, R);
     },
     discard: (v, n) => soundDiscard(v.hand, n),
-    superDecide(v, ctx) {
-      if (!thumb) return superChoice(v, ctx.x);
-      const lethal = ctx.x * 2 + 1 > v.opDeck;
-      const good = ctx.card.heavy || lethal;
-      return { yes: good && !(v.cfg.burstPrice && v.cfg.burstOrder !== 'loser' && v.opCharge >= v.cfg.burstPrice) };
-    },
-    burstDecide(v, ctx) {
-      if (!thumb) return burstChoice(v, ctx.x, ctx.superUsed);
-      return { yes: ctx.superUsed || ctx.winCard.heavy };
-    },
   };
 }
 
 // Let a bot take whatever decision player i faces now. Returns true if it acted.
 export function botAct(G, i, bot, R) {
   if (G.phase === 'pick' && !G.picks[i]) { const c = bot.choose(view(G, i), R); pick(G, i, c.id); return true; }
-  const c = G.cur;
-  if (G.phase === 'super' && c.w === i) { const d = bot.superDecide(view(G, i), { x: c.x, card: c.picks[i] }); c.superGap = d.gap; decideSuper(G, d.yes); return true; }
-  if (G.phase === 'burst' && c.w !== i) { const d = bot.burstDecide(view(G, i), { x: c.x, superUsed: c.super, winCard: c.picks[c.w] }); c.burstGap = d.gap; decideBurst(G, d.yes); return true; }
-  if (G.phase === 'discard' && c.w !== i) { discard(G, bot.discard(view(G, i), c.damage.fromHand).map((d) => d.id)); return true; }
+  if (G.phase === 'discard' && G.cur.pending.includes(i)) { discard(G, i, bot.discard(view(G, i), G.cur.fromHand[i]).map((d) => d.id)); return true; }
   return false;
 }
-// Who has to act now: [player indexes]. In 'pick', both until each has picked.
+// Who has to act now: [player indexes].
 export function toAct(G) {
   if (G.phase === 'pick') return [0, 1].filter((i) => !G.picks[i]);
-  if (G.phase === 'super') return [G.cur.w];
-  if (G.phase === 'burst' || G.phase === 'discard') return [1 - G.cur.w];
+  if (G.phase === 'discard') return G.cur.pending.slice();
   return [];
 }
 
@@ -436,25 +363,40 @@ export function playBots(levels, fighters, settings, seed) {
   return G;
 }
 
-// Board notes: facts both players can see.
+// ---- board notes: facts both players can see -----------------------------------------------------------------------
+// The smallest +x of each winning type that knocks the defender out (a loss costs the played card, the +x and any
+// cash or splat), or null if no card of that type can.
+function lethalBy(G, att, def) {
+  const cfg = G.cfg, d = G.players[def].deck.length, out = {};
+  const maxX = Math.max(...decklist(G.players[att].fighter).map((c) => c.x));
+  for (const t of TYPES) {
+    let best = null;
+    for (let x = 1; x <= maxX; x++) {
+      const wm = wallMove(G.marker, att, t, cfg);
+      if (1 + x + wm.hurt[def] > d) { best = x; break; }
+    }
+    out[t] = best;
+  }
+  return out;
+}
+function lethalText(by) {
+  const parts = TYPES.filter((t) => by[t] !== null).map((t) => (by[t] === 1 ? `any ${TYPE_NAME[t]} win` : `a ${TYPE_NAME[t]} of +${by[t]} or more`));
+  return parts.length ? parts.join(', ') : null;
+}
 export function notes(G, i) {
   const me = G.players[i], op = G.players[1 - i], cfg = G.cfg, out = [];
-  const opFull = cfg.burst && op.charge.length >= cfg.burstPrice, myFull = cfg.burst && me.charge.length >= cfg.burstPrice;
-  // A loss costs the winner's +x plus the played card, so a +x win knocks out a player with fewer than x + 1 in their deck.
-  const maxX = (f) => 2 + (FIGHTERS[f].lean ? 1 : 0);
-  const lethal = (attacker, defender, canS) => {
-    const d = defender.deck.length, need = d, needS = Math.ceil(d / 2), mx = maxX(attacker.fighter);
-    if (need <= mx) return need <= 1 ? 'any win' : `a win of +${need} or more`;
-    if (canS && needS <= mx) return `a Supered win of +${needS} or more`;
-    return null;
-  };
-  const kOp = lethal(me, op, me.charge.length >= cfg.superPrice);
-  if (kOp) out.push({ k: 'good', t: `Lethal: ${kOp} knocks ${op.name} out (${op.deck.length} in their deck)${opFull ? ', unless they Burst' : ''}.` });
-  const kMe = lethal(op, me, op.charge.length >= cfg.superPrice);
-  if (kMe) out.push({ k: 'bad', t: `In range: ${kMe} from ${op.name} knocks you out (${me.deck.length} in your deck)${myFull ? ', unless you Burst' : ''}.` });
-  if (opFull) out.push({ k: '', t: `${op.name}'s meter is full: they can Burst a hit, and they can Super if they win.` });
-  else if (op.charge.length >= cfg.superPrice) out.push({ k: '', t: `${op.name} can Super if they win.` });
-  if (myFull) out.push({ k: '', t: `Your meter is full: your next losing card is wasted unless you spend it.` });
+  const pos = i === 0 ? G.marker : -G.marker; // + = towards their wall
+  const kOp = lethalText(lethalBy(G, i, 1 - i));
+  if (kOp) out.push({ k: 'good', t: `Lethal: ${kOp} knocks ${op.name} out (${op.deck.length} in their deck).` });
+  const kMe = lethalText(lethalBy(G, 1 - i, i));
+  if (kMe) out.push({ k: 'bad', t: `In range: ${kMe} from ${op.name} knocks you out (${me.deck.length} in your deck).` });
+  const cash = cashAt(G.marker, cfg);
+  if (cash) out.push({ k: '', t: `A Throw win, by either player, cashes ${cash} more and sends the marker back to the centre.` });
+  else out.push({ k: '', t: 'The marker is in the centre: a Throw win cashes nothing.' });
+  if (cfg.splat) {
+    if (pos === -cfg.track) out.push({ k: 'bad', t: `You're at your wall: their Strike win, or your own Armour win, splats you for +${cfg.splat}.` });
+    if (pos === cfg.track) out.push({ k: 'good', t: `${op.name} is at their wall: your Strike win, or their Armour win, splats them for +${cfg.splat}.` });
+  }
   out.push({ k: '', t: G.token === i ? 'You hold the advantage token: you win an exact speed tie.' : `${op.name} holds the advantage token.` });
   return out;
 }
