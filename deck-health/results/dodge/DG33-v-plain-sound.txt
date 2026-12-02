@@ -1,0 +1,24 @@
+sound mirror, 400 games, deck v0 fa dg33_even fb m30_even, keep off, bank none, super 0, k 0.4, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 14.1, median 14, p10 12, p90 17, min 8, max 20
+  seat 1 wins 48.3% (±4.9), draws 0.0%
+  token decides 12.1% of clashes (1.70 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 3.9 on average
+  plays by weight: +0 1.6%, +1 42.3%, +2 16.8%
+  plays by type: P 36.0%, B 29.1%, G 33.2%, Dodge 1.6%
+  P played while holding 2+ weights of it (2697): lightest 63.6%, heaviest 30.5%, middle 5.9%
+  B played while holding 2+ weights of it (2169): lightest 59.2%, heaviest 32.8%, middle 8.1%
+  G played while holding 2+ weights of it (2408): lightest 46.0%, heaviest 44.4%, middle 9.6%
+  hands missing a type at reveal 28.8%; opponent's known cards 0.99 a round on average
+  damage per decided clash 3.02; per decided game the loser lost 24.9 cards, the winner 16.1 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 46.3%
+  side A (dg33_even) wins 60.3% (±4.8) over both seats
+  wall: cashes 1.88 a game (1.30 cards each; sizes 1: 529, 2: 224); wall splats 0.55 a game, self (Armour into own wall) 0.64; clashes costing the loser 5+ 17.3%
+  marker before the clash: |0| 45.3%, |1| 34.6%, |2| 20.1%
+  type mix by marker (your side, + = towards their wall): -2: S 35.1% / T 22.9% / A 40.0% (1131); -1: S 37.3% / T 26.7% / A 34.6% (1944); 0: S 32.2% / T 32.1% / A 34.7% (5096); +1: S 38.9% / T 30.5% / A 28.3% (1944); +2: S 47.4% / T 23.7% / A 26.3% (1131)
+  meter: costed plays 19.6% (cost 2.10 each); cost paid from meter 76.2%, from health 23.8% (1.37 cards a player a game)
+  meter built a player a game: from losses 6.03, from Armour 0.00; wasted at the cap 0.77; unspent at the end 1.63
+  clashes costing the loser 5+ (loss, wall, cost) 18.4%
+  costed share of plays by meter held: 0: 6.5% (2957); 1: 14.7% (3478); 2: 23.3% (2576); 3: 40.4% (2235)
+  dodge: 0.23 played a player a game (Dodge v Dodge 0.00 a game); of single dodges: v a costed card 35.4% (v a Super 23.8%), v a free card 64.6%; they had 3 meter 39.8%; dodger cornered 12.7%, at the centre 30.4%
+  dodge: cost wasted by the dodged player 0.19 a player a game (0.04 of it health); Dodges lost unplayed (discards/costs) 0.92, in hand at the end 0.05
+  dodge rate when holding one, by their meter: 0: 4.8% (544); 1: 5.5% (595); 2: 12.0% (418); 3: 23.7% (304)

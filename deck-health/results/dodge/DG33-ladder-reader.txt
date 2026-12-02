@@ -1,0 +1,5 @@
+random      v reader: 18.9% (±1.7), draws 0.0%, rounds 14.5, 2000 games
+thumb       v reader: 26.0% (±1.9), draws 0.0%, rounds 13.3, 2000 games
+reader+nododge v reader: 47.2% (±2.2), draws 0.0%, rounds 13.5, 2000 games
+reader+dodge3 v reader: 53.3% (±2.2), draws 0.0%, rounds 14.0, 2000 games
+reader+dodgeany v reader: 47.9% (±2.2), draws 0.1%, rounds 15.3, 2000 games
