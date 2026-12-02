@@ -1,5 +1,5 @@
 // Guardbreakers Branch B playtest page: the UI. Rules and bots are in core.js.
-import { TYPES, TYPE_NAME, DEFAULTS, TESTED, RULES_ID, FIGHTERS, LEVELS, DECK_SIZE, decklist, newGame, pick, discard, nextRound, toAct, botAct, makeBot, rng, notes, playBots, health, cashAt } from './core.js';
+import { TYPES, TYPE_NAME, DEFAULTS, TESTED, RULES_ID, RULES_IDS, FIGHTERS, LEVELS, METER_FROM, WEIGHTS, decklist, deckSize, newGame, pick, discard, owed, nextRound, toAct, botAct, makeBot, rng, notes, playBots, health, cashAt, costNow, meterLoser, meterArmour } from './core.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (x) => (100 * x).toFixed(1) + '%';
@@ -7,8 +7,10 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('gbB.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
   put(k, v) { try { localStorage.setItem('gbB.' + k, JSON.stringify(v)); } catch { /* fine */ } },
 };
-// Settings from before the wall track (29 Nov) carry keys that no longer exist; keep only today's.
-const clean = (s) => { const o = { ...DEFAULTS }; for (const k of Object.keys(DEFAULTS)) if (s && typeof s[k] === typeof DEFAULTS[k]) o[k] = s[k]; return o; };
+// Settings from before the wall track (29 Nov) carry keys that no longer exist; keep only today's. Settings saved
+// before 2 Dec have no meter keys, so they get the defaults (costed cards on).
+const CHOICES = { hand: [4, 5, 6], track: [2, 3], cashPer: [1, 2], splat: [0, 1, 2], costed: [true, false], meter: Object.keys(METER_FROM), meterCap: [2, 3, 4], deckSize: [27, 30] };
+const clean = (s) => { const o = { ...DEFAULTS }; for (const k of Object.keys(DEFAULTS)) if (s && typeof s[k] === typeof DEFAULTS[k] && (!CHOICES[k] || CHOICES[k].includes(s[k]))) o[k] = s[k]; return o; };
 
 // ---- app state ---------------------------------------------------------------------------------
 const TABS = [['play', 'Play'], ['rules', 'Rules'], ['decks', 'Decks'], ['lab', 'Lab'], ['log', 'Playtest log'], ['settings', 'Settings']];
@@ -19,7 +21,7 @@ const U = {
   m: null, marked: new Set(), cover: null, toast: null,
   games: LS.get('games', []), backend: 'connecting', db: null,
   lab: { a: 'hard', b: 'medium', fa: 'even', fb: 'even', n: 100, running: false, done: 0, res: null },
-  logConfirm: null, watchSpeed: 900,
+  logConfirm: null, watchSpeed: 900, meterOpen: [false, false],
 };
 let toastTimer = null;
 function toast(t) { U.toast = t; render(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { U.toast = null; render(); }, 2400); }
@@ -88,30 +90,42 @@ function advance() {
 }
 const cashesOf = (G) => [0, 1].map((i) => G.rounds.filter((r) => r.wall.cash && r.w === i).length);
 const splatsOn = (G) => [0, 1].map((i) => G.rounds.filter((r) => r.wall.splat === i).length);
+const sum2 = (G, f) => [0, 1].map((i) => G.rounds.reduce((s, r) => s + f(r, i), 0));
 function record(m) {
-  const G = m.G;
+  const G = m.G, cost = !!G.cfg.costed;
   return {
-    id: m.id, rules: RULES_ID, startedAt: m.started, finishedAt: Date.now(), mode: m.mode, levels: m.levels, humans: m.humans,
+    id: m.id, rules: G.rules, startedAt: m.started, finishedAt: Date.now(), mode: m.mode, levels: m.levels, humans: m.humans,
     names: G.players.map((p) => p.name), fighters: G.players.map((p) => p.fighter), settings: G.cfg, seed: G.seed,
     winner: G.winner, rounds: G.round, end: G.outReason, concede: !!m.conceded,
     cashes: cashesOf(G), splats: splatsOn(G), deckEnd: G.players.map((p) => p.deck.length),
-    // log: picks as type+speed+x; w winner; mk marker before → after (+ = towards player 2's wall); c cash; sp splat (player); lost [p1, p2]
-    log: G.rounds.map((r) => ({ r: r.round, p: r.picks.map((c) => `${c.type}${c.speed}+${c.x}`), w: r.w, why: r.why, mk: [r.markerStart, r.markerEnd], c: r.wall.cash, sp: r.wall.splat, lost: r.lost, deck: r.deckEnd })),
+    // costed rules (2 Dec): per player, costed plays, cost paid from meter and from health, meter built from losses and
+    // from Armour, cards wasted at the cap, meter left at the end; bothOut: decided by the both-out rule
+    ...(cost ? {
+      bothOut: !!G.bothOut,
+      meter: { costed: sum2(G, (r, i) => (r.cost[i] ? 1 : 0)), paidMeter: sum2(G, (r, i) => r.paidMeter[i]), paidHealth: sum2(G, (r, i) => r.costHand[i] + r.costDeck[i]),
+        fromLoss: sum2(G, (r, i) => (r.meterLoser === i ? 1 : 0)), fromArmour: sum2(G, (r, i) => (r.absorb?.player === i ? 1 : 0)), wasted: sum2(G, (r, i) => (r.meterWasted === i ? 1 : 0)), end: G.players.map((p) => p.meter.length) },
+    } : {}),
+    // log: picks as type+speed+x (+cN for a cost); w winner; mk marker before → after (+ = towards player 2's wall); c cash; sp splat (player); lost [p1, p2]
+    // costed rules: co cost [p1, p2]; pm paid from meter; ph paid from health (hand + deck); ml loser's card to meter (player);
+    // mw loser's card wasted at the cap (player); ma Armour absorb (player); me meter after the clash
+    log: G.rounds.map((r) => ({ r: r.round, p: r.picks.map((c) => `${c.type}${c.speed}+${c.x}${c.cost ? 'c' + c.cost : ''}`), w: r.w, why: r.why, mk: [r.markerStart, r.markerEnd], c: r.wall.cash, sp: r.wall.splat, lost: r.lost, deck: r.deckEnd,
+      ...(cost ? { co: r.cost, pm: r.paidMeter, ph: [0, 1].map((i) => r.costHand[i] + r.costDeck[i]), ml: r.meterLoser, mw: r.meterWasted, ma: r.absorb ? r.absorb.player : null, me: r.meterEnd } : {}) })),
   };
 }
 
 // ---- views: cards ---------------------------------------------------------------------------------
 function cardFace(c, { button = false, cls = '', act = '', disabled = false } = {}) {
   const tag = button ? 'button' : 'div';
-  const a = button ? ` data-act="${act}" data-id="${c.id}"${disabled ? ' disabled' : ''} aria-label="${esc(`${c.name}: ${TYPE_NAME[c.type]}, speed ${c.speed}, +${c.x}`)}"` : '';
-  return `<${tag} class="card ${cls}" data-t="${c.type}"${a}>
+  const a = button ? ` data-act="${act}" data-id="${c.id}"${disabled ? ' disabled' : ''} aria-label="${esc(`${c.name}: ${TYPE_NAME[c.type]}, speed ${c.speed}, +${c.x}${c.cost ? `, cost ${c.cost}` : ''}`)}"` : '';
+  return `<${tag} class="card ${cls}${c.cost ? ' costed' : ''}" data-t="${c.type}"${a}>
     <div class="card-band"><span>${TYPE_NAME[c.type]}</span><span>${c.weight}</span></div>
     <div class="card-name">${esc(c.name)}</div>
+    ${c.cost ? `<div class="cost-badge" title="Costs ${c.cost}: meter first, then health"><i>Cost</i><b>${c.cost}</b></div>` : ''}
     <div class="card-stats"><div class="stat speed"><i>Speed</i><b>${c.speed}</b></div><div class="stat"><i>Hit</i><b>+${c.x}</b></div></div>
   </${tag}>`;
 }
 const back = (label = 'GB') => `<div class="card card-back"><span>${label}</span></div>`;
-const mini = (c) => `<span class="mini" data-t="${c.type}"><span>${esc(c.name)}</span><b>${c.speed} · +${c.x}</b></span>`;
+const mini = (c) => `<span class="mini" data-t="${c.type}"><span>${esc(c.name)}</span><b>${c.speed} · +${c.x}</b>${c.cost ? `<em class="mini-cost" title="Cost ${c.cost}">${c.cost}</em>` : ''}</span>`;
 
 // ---- views: the track ------------------------------------------------------------------------------
 // From persp's side: left is your wall, right is theirs. pos + = towards their wall.
@@ -144,8 +158,16 @@ function trackView(G, persp) {
 }
 
 // ---- views: the table ------------------------------------------------------------------------------
+// The meter: count / cap with pips; tap (or hover) shows its cards, face up.
+function meterView(G, i) {
+  const p = G.players[i], cap = G.cfg.meterCap, n = p.meter.length;
+  const names = p.meter.map((c) => c.name).join(', ');
+  const pips = Array.from({ length: cap }, (_, k) => `<span class="pip${k < n ? ' on' : ''}"></span>`).join('');
+  return `<button class="meter${n >= cap ? ' full' : ''}" data-act="meter" data-i="${i}" aria-expanded="${U.meterOpen[i]}" title="${esc(n ? `Meter: ${names}` : 'Meter: empty')}" aria-label="${esc(`${p.name}'s meter: ${n} of ${cap}${n ? ` (${names})` : ''}`)}">
+    <span class="meter-lab">Meter</span><span class="pips" aria-hidden="true">${pips}</span><span class="meter-num">${n}<small>/${cap}</small></span></button>`;
+}
 function hud(G, i, persp) {
-  const p = G.players[i], cfg = G.cfg, start = DECK_SIZE - cfg.hand;
+  const p = G.players[i], cfg = G.cfg, start = deckSize(cfg) - cfg.hand;
   const flags = [], hp = health(G, i), pos = sideOf(G.marker, i);
   if (G.token === i) flags.push('<span class="flag tok">Advantage token</span>');
   if (pos === -cfg.track && cfg.splat) flags.push('<span class="flag wallf">Cornered</span>');
@@ -153,7 +175,8 @@ function hud(G, i, persp) {
   const w = Math.max(0, Math.min(100, (100 * hp) / start));
   return `<section class="hud" aria-label="${esc(p.name)}">
     <div class="hud-head"><span class="hud-name">${esc(p.name)}</span><span class="hud-who">${esc(FIGHTERS[p.fighter].name)}</span><div class="hud-flags">${flags.join('')}</div></div>
-    <div class="lifebar"><div class="hp" aria-hidden="true"><div class="hp-fill${hp <= 3 ? ' low' : ''}" style="width:${w}%"></div></div><div class="hp-num">${hp < 0 ? 'Out' : hp}<small> / ${start} deck${G.phase === 'done' ? ' after drawing' : ''}</small></div></div>
+    <div class="lifebar${cfg.costed ? ' with-meter' : ''}"><div class="hp" aria-hidden="true"><div class="hp-fill${hp <= 3 ? ' low' : ''}" style="width:${w}%"></div></div><div class="hp-num">${hp < 0 ? 'Out' : hp}<small> / ${start}<span class="hp-word"> deck${G.phase === 'done' ? ' after drawing' : ''}</span></small></div>${cfg.costed ? meterView(G, i) : ''}</div>
+    ${cfg.costed && U.meterOpen[i] ? `<div class="meter-cards">${p.meter.length ? p.meter.map(mini).join('') : '<span class="muted small">Empty.</span>'}<span class="muted small">Face up; not health.</span></div>` : ''}
     <div class="hud-row"><span class="count">Hand <b>${p.hand.length}</b></span><span class="count">Discards <b>${p.discard.length}</b></span></div>
   </section>`;
 }
@@ -180,13 +203,35 @@ function wallLine(G, c) {
   if (t === 'S') return `The Strike pushes the marker 1 towards ${poss(G, l)} wall.${splatTxt}`;
   return `The Armour absorbs the hit, but ${who(G, w, 'you give', 'gives')} ground: the marker moves 1 towards ${their(G, w)} own wall.${splatTxt}`;
 }
+// Cost narration: "Your Rush Combo, cost 3: 2 from meter, 1 from hand (Jab)".
+function costLine(G, c, i) {
+  if (!c.cost || !c.cost[i]) return '';
+  const parts = [];
+  if (c.paidMeter[i]) parts.push(`${c.paidMeter[i]} from meter`);
+  if (c.costHand[i]) parts.push(`${c.costHand[i]} from hand${c.costPaid[i].length ? ` (${c.costPaid[i].map((x) => esc(x.name)).join(', ')})` : ''}`);
+  if (c.costDeck[i]) parts.push(`${c.costDeck[i]} off the top of ${their(G, i)} deck`);
+  const Their = isYou(G, i) ? 'Your' : `${esc(G.players[i].name)}'s`;
+  const pending = G.phase === 'cost' && c.costPending.includes(i);
+  return `<div><b>Cost</b><span>${Their} ${esc(c.picks[i].name)}, cost ${c.cost[i]}: ${parts.join(', ')}${pending ? ' (choosing…)' : ''}.</span></div>`;
+}
+// Meter gains: the loser's card, Armour absorb.
+function meterLines(G, c) {
+  const out = [], l = 1 - c.w;
+  if (c.meterLoser !== null && c.meterLoser !== undefined) out.push(`${isYou(G, l) ? 'Your' : poss(G, l).replace(/^./, (x) => x.toUpperCase())} ${esc(c.picks[l].name)} goes to ${their(G, l)} meter.`);
+  if (c.meterWasted !== null && c.meterWasted !== undefined) out.push(`${isYou(G, l) ? 'Your meter is' : `${esc(G.players[l].name)}'s meter is`} full: ${their(G, l)} ${esc(c.picks[l].name)} is discarded, wasted.`);
+  if (c.absorb) out.push(`Armour absorbs: ${their(G, c.absorb.player) === 'your' ? 'your' : 'their'} top discard (${esc(c.absorb.card.name)}) goes to ${their(G, c.absorb.player)} meter.`);
+  else if (c.absorbMissed) out.push(c.absorbMissed.why === 'full' ? `Armour absorb: ${who(G, c.absorbMissed.player, 'your meter is', 'has a meter that is')} full, so nothing moves.` : 'Armour absorb: no discards to take.');
+  return out.length ? `<div><b>Meter</b><span>${out.join(' ')}</span></div>` : '';
+}
 function damageLine(G, c, i) {
   const P = G.players[i], name = esc(P.name), lost = c.lost[i], th = their(G, i), they = isYou(G, i) ? 'you' : 'they';
   const bits = [];
-  if (i !== c.w) bits.push(`${th} ${esc(c.picks[i].name)} is discarded`);
+  if (i !== c.w) bits.push(`${th} ${esc(c.picks[i].name)} ${c.meterLoser === i ? 'is played (to meter)' : 'is discarded'}`);
+  if (c.costHand?.[i] || c.costDeck?.[i]) bits.push(`${c.costHand[i] + c.costDeck[i]} paid in health for ${th} cost`);
   if (c.fromHand[i]) bits.push(`${they} discard ${c.fromHand[i]} from hand${c.discarded[i].length ? ` (${c.discarded[i].map((x) => esc(x.name)).join(', ')})` : ''}`);
   if (c.overflow?.[i]?.length) bits.push(`${c.overflow[i].length} more come off the top of ${th} deck`);
-  return `<div><b>${name}</b><span>${bits.length ? bits.join('; ') : 'nothing'}: ${lost} card${lost === 1 ? '' : 's'} of health.</span></div>`;
+  const txt = bits.length ? bits.join('; ') : 'nothing';
+  return `<div><b>${name}</b><span>${txt.charAt(0).toUpperCase() + txt.slice(1)}: ${lost} card${lost === 1 ? '' : 's'} of health.</span></div>`;
 }
 function clashView(G, persp) {
   const m = U.m, c = G.cur, P = G.players;
@@ -199,55 +244,73 @@ function clashView(G, persp) {
   if (!c || !c.picks) return '';
   const w = c.w;
   const face = (i) => cardFace(c.picks[i], { cls: i === w ? 'won' : 'beaten' });
-  const narr = [`<div><b>Track</b><span>${wallLine(G, c)}</span></div>`];
+  const narr = [costLine(G, c, persp), costLine(G, c, 1 - persp)].filter(Boolean);
+  if (c.wall) narr.push(`<div><b>Track</b><span>${wallLine(G, c)}</span></div>`);
   if (G.phase === 'done' || G.phase === 'over') {
+    narr.push(meterLines(G, c));
     narr.push(damageLine(G, c, 1 - w));
     if (c.lost[w]) narr.push(damageLine(G, c, w));
     narr.push(`<div><b>Back</b><span>${isYou(G, w) ? 'Your' : poss(G, w)} ${esc(c.picks[w].name)} goes back to ${their(G, w)} hand, face up.</span></div>`);
   }
   let ask = '';
   const me = persp, human = m.humans[me];
-  if (G.phase === 'discard' && c.pending.includes(me) && human) {
+  if (G.phase === 'cost' && c.costPending.includes(me) && human) {
+    const n = c.costHand[me], card = c.picks[me];
+    ask = `<div class="ask cost"><h3>Pay ${n} from hand</h3><p>Your ${esc(card.name)} costs ${c.cost[me]}: ${c.paidMeter[me] ? `your meter paid ${c.paidMeter[me]}` : 'you have no meter'}. Pick ${n} card${n > 1 ? 's' : ''} from your hand to discard (face up) for the rest.${c.costDeck[me] ? ` ${c.costDeck[me]} more come off the top of your deck.` : ''} The clash's loss comes after.</p>
+      <div class="actions"><button class="btn" data-act="discard-go" ${U.marked.size === n ? '' : 'disabled'}>Pay ${U.marked.size}/${n}</button></div></div>`;
+  } else if (G.phase === 'discard' && c.pending.includes(me) && human) {
     const n = c.fromHand[me], why = me === w ? `your Armour backed you into your own wall` : `you lost the clash (+${c.x}${c.wall.hurt[me] ? `, plus ${c.wall.hurt[me]} from the ${c.wall.cash ? 'Throw cash' : 'wall splat'}` : ''})`;
     ask = `<div class="ask"><h3>Discard ${n}</h3><p>Pick ${n} card${n > 1 ? 's' : ''} from your hand to discard (face up): ${why}.${c.fromDeck[me] ? ` ${c.fromDeck[me]} more come off the top of your deck.` : ''}</p>
       <div class="actions"><button class="btn" data-act="discard-go" ${U.marked.size === n ? '' : 'disabled'}>Discard ${U.marked.size}/${n}</button></div></div>`;
   } else if (G.phase !== 'done' && G.phase !== 'over') {
     const who = toAct(G).map((i) => P[i].name).join(', ');
-    ask = `<div class="ask"><p>Waiting for ${esc(who)} to discard…</p></div>`;
+    ask = `<div class="ask"><p>Waiting for ${esc(who)} to ${G.phase === 'cost' ? 'pay a cost from hand' : 'discard'}…</p></div>`;
   }
   const next = G.phase === 'done' && m.mode !== 'watch' ? `<div class="actions"><button class="btn" data-act="next">Next round</button></div>` : '';
   return `<section class="clash" aria-live="polite"><div class="clash-cards">${face(1 - persp)}<span class="vs">VS</span>${face(persp)}</div>
-    <div class="outcome"><b>${esc(P[w].name)} wins the clash</b><span>${whyLine(c, G)}</span></div><div class="narr">${narr.join('')}</div>${ask}${next}</section>`;
+    <div class="outcome"><b>${isYou(G, w) ? 'You win' : `${esc(P[w].name)} wins`} the clash</b><span>${whyLine(c, G)}</span></div><div class="narr">${narr.join('')}</div>${ask}${next}</section>`;
 }
 function handView(G, persp) {
   const m = U.m, p = G.players[persp], human = m.humans[persp];
   const hide = m.mode === 'hot' && (G.phase === 'done' || U.cover);
   if (hide) return `<section class="hand-wrap"><div class="row"><h3>${esc(p.name)}'s hand</h3><span class="muted small">Hidden while the device is passed.</span></div></section>`;
   const picking = G.phase === 'pick' && human && !G.picks[persp];
-  const discarding = G.phase === 'discard' && human && G.cur.pending.includes(persp);
+  const discarding = human && owed(G, persp) > 0;
   const cards = p.hand.map((c) => {
     if (picking) return `<div>${cardFace(c, { button: true, act: 'pick', cls: p.known.has(c.id) ? 'known' : '' })}</div>`;
     if (discarding) return `<div>${cardFace(c, { button: true, act: 'mark', cls: (U.marked.has(c.id) ? 'marked ' : '') + (p.known.has(c.id) ? 'known' : '') })}</div>`;
     return `<div>${cardFace(c, { cls: p.known.has(c.id) ? 'known' : '' })}</div>`;
   });
   const missing = TYPES.filter((t) => !p.hand.some((c) => c.type === t)).map((t) => TYPE_NAME[t]);
+  // while picking: what each costed card in hand would cost now
+  const costTxt = picking && G.cfg.costed ? [...new Map(p.hand.filter((c) => c.cost).map((c) => [c.name, c])).values()].map((c) => {
+    const k = costNow(G, persp, c);
+    return `${esc(c.name)}: ${k.health ? `${k.health} from health${k.meter ? `, ${k.meter} from meter` : ''}` : 'meter covers it'}`;
+  }).join(' · ') : '';
   return `<section class="hand-wrap"><div class="row"><h3>${p.name === 'You' ? 'Your hand' : esc(p.name) + "'s hand"}</h3><span class="muted small">${p.hand.filter((c) => p.known.has(c.id)).length} seen by the other player${missing.length ? ` · no ${missing.join(' or ')}` : ''}</span></div>
-    <div class="hand">${cards.join('')}</div></section>`;
+    ${costTxt ? `<p class="small cost-now"><b>Costs now</b> ${costTxt}</p>` : ''}<div class="hand">${cards.join('')}</div></section>`;
 }
 function poolView(G, persp) {
-  const op = G.players[1 - persp], gone = new Set([...op.discard, ...op.hand.filter((c) => op.known.has(c.id))].map((c) => c.id));
-  const left = decklist(op.fighter).filter((c) => !gone.has(c.id));
-  const rows = TYPES.map((t) => `<span class="t" data-t="${t}"><span class="tdot"></span>${TYPE_NAME[t]}</span>${['Fast', 'Mid', 'Heavy'].map((wt) => `<span class="num">${left.filter((c) => c.type === t && c.weight === wt).length}</span>`).join('')}`);
-  return `<div class="panel stack" style="gap:8px"><h3>${esc(op.name)}: unseen cards</h3><p class="muted small">In their deck or hidden hand (${left.length}). Their hidden cards (${op.hand.length - op.hand.filter((c) => op.known.has(c.id)).length}) come from these.</p>
-    <div class="pool"><span class="h">Type</span><span class="h">Fast</span><span class="h">Mid</span><span class="h">Heavy</span>${rows.join('')}</div></div>`;
+  const op = G.players[1 - persp], gone = new Set([...op.discard, ...op.meter, ...op.hand.filter((c) => op.known.has(c.id))].map((c) => c.id));
+  const left = decklist(op.fighter, G.cfg).filter((c) => !gone.has(c.id)), ws = WEIGHTS(G.cfg);
+  const short = { Fast: 'Fast', Mid: 'Mid', Special: 'Spec', Heavy: 'Heavy', Super: 'Super' };
+  const rows = TYPES.map((t) => `<span class="t" data-t="${t}"><span class="tdot"></span>${TYPE_NAME[t]}</span>${ws.map((wt) => `<span class="num">${left.filter((c) => c.type === t && c.weight === wt).length}</span>`).join('')}`);
+  return `<div class="panel stack" style="gap:8px"><h3>${esc(op.name)}: unseen cards</h3><p class="muted small">In their deck or hidden hand (${left.length}). Their hidden cards (${op.hand.length - op.hand.filter((c) => op.known.has(c.id)).length}) come from these.${G.cfg.costed ? ' Meter and discards count as seen.' : ''}</p>
+    <div class="pool" style="--cols:${ws.length}"><span class="h">Type</span>${ws.map((wt) => `<span class="h"${wt !== short[wt] ? ` title="${wt}"` : ''}>${short[wt]}</span>`).join('')}${rows.join('')}</div></div>`;
 }
 function logView(G, persp) {
   const P = G.players;
   const rows = G.rounds.slice().reverse().map((r) => {
     const s = r.wall, tag = s.cash ? ` · cash ${s.cash}` : '', sp = s.splat !== null ? ` · ${esc(P[s.splat].name)} splat` : '';
     const mk = (m) => { const v = sideOf(m, persp); return v === 0 ? '0' : v > 0 ? `+${v}` : `${v}`; };
+    const costs = r.cost ? [0, 1].filter((i) => r.cost[i]).map((i) => `${esc(P[i].name)} cost ${r.cost[i]} (${r.paidMeter[i]} meter, ${r.costHand[i] + r.costDeck[i]} health)`) : [];
+    const gains = [];
+    if (r.meterLoser !== null && r.meterLoser !== undefined) gains.push(`${esc(P[r.meterLoser].name)} +1 meter`);
+    if (r.meterWasted !== null && r.meterWasted !== undefined) gains.push(`${esc(P[r.meterWasted].name)} wasted (full)`);
+    if (r.absorb) gains.push(`${esc(P[r.absorb.player].name)} +1 (Armour)`);
+    const mline = r.cost && (costs.length || gains.length) ? `<span class="small muted">${[...costs, ...gains].join('; ')}. Meter ${r.meterEnd.join('–')}.</span>` : '';
     return `<div class="log-row"><b>${r.round}</b><div class="stack" style="gap:3px"><div class="vsline">${mini(r.picks[0])}<span class="muted small">v</span>${mini(r.picks[1])}</div>
-      <span class="small">${esc(P[r.w].name)} won (${r.why})${tag}${sp}. Lost ${r.lost[0]}–${r.lost[1]}; health ${r.deckEnd.map((d) => (d < 0 ? 'out' : d)).join('–')}; marker ${mk(r.markerStart)} → ${mk(r.markerEnd)}.</span></div></div>`;
+      <span class="small">${esc(P[r.w].name)} won (${r.why})${tag}${sp}. Lost ${r.lost[0]}–${r.lost[1]}; health ${r.deckEnd.map((d) => (d < 0 ? 'out' : d)).join('–')}; marker ${mk(r.markerStart)} → ${mk(r.markerEnd)}.</span>${mline}</div></div>`;
   });
   return `<div class="panel stack" style="gap:8px"><h3>Round log</h3><p class="muted small">Marker from your side: + is towards ${esc(P[1 - persp].name)}'s wall.</p><div class="log">${rows.join('') || '<p class="muted small">Nothing yet.</p>'}</div></div>`;
 }
@@ -256,7 +319,7 @@ function overView(G) {
   const youWon = m.mode === 'ai' ? (w === 0 ? 'You win' : 'Partner wins') : `${esc(P[w]?.name || 'Nobody')} wins`;
   const ca = cashesOf(G), sp = splatsOn(G);
   return `<section class="clash"><div class="ko">K.O.</div><div class="outcome"><b>${youWon}</b><span>${esc(m.conceded ? `${P[1 - w].name} conceded` : G.outReason)} after ${G.round} rounds.</span></div>
-    <div class="narr">${[0, 1].map((i) => `<div><b>${esc(P[i].name)}</b><span>${P[i].deck.length} left in deck · ${ca[i]} Throw cash${ca[i] === 1 ? '' : 'es'} won · splatted ${sp[i]} time${sp[i] === 1 ? '' : 's'}</span></div>`).join('')}</div>
+    <div class="narr">${[0, 1].map((i) => `<div><b>${esc(P[i].name)}</b><span>${P[i].deck.length} left in deck · ${ca[i]} Throw cash${ca[i] === 1 ? '' : 'es'} won · splatted ${sp[i]} time${sp[i] === 1 ? '' : 's'}${G.cfg.costed ? ` · costs paid ${sum2(G, (r, j) => r.paidMeter[j])[i]} from meter, ${sum2(G, (r, j) => r.costHand[j] + r.costDeck[j])[i]} from health` : ''}</span></div>`).join('')}</div>
     <p class="muted small">${m.saved ? `Saved to the playtest log${U.backend === 'db' ? ' (this page)' : ' (this browser)'}.` : ''}</p>
     <div class="actions"><button class="btn" data-act="rematch">Rematch</button><button class="btn ghost" data-act="leave">New match</button></div></section>`;
 }
@@ -271,60 +334,73 @@ function tableView() {
   const ctl = m.mode === 'watch' ? `<div class="panel row"><label class="field" style="width:160px"><span>Speed</span><select data-act="speed">${[[1600, 'Slow'], [900, 'Normal'], [300, 'Fast']].map(([v, l]) => `<option value="${v}" ${U.watchSpeed === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><button class="btn ghost small" data-act="leave">Stop</button></div>`
     : G.phase !== 'over' ? `<div class="row"><button class="link" data-act="concede">Concede</button>${m.mode === 'ai' ? `<span class="muted small">${esc(LEVELS[m.levels[1]].blurb)}</span>` : ''}</div>` : '';
   side.push(ctl);
-  const cover = U.cover ? `<div class="overlay" role="dialog" aria-modal="true"><div class="overlay-box"><h2>Pass to ${esc(G.players[U.cover.to].name)}</h2><p class="muted">${{ pick: 'to pick a card', discard: 'to choose discards' }[U.cover.why] || ''}. Your hand shows when you're ready.</p><button class="btn" data-act="uncover">I'm ${esc(G.players[U.cover.to].name)}</button></div></div>` : '';
+  const cover = U.cover ? `<div class="overlay" role="dialog" aria-modal="true"><div class="overlay-box"><h2>Pass to ${esc(G.players[U.cover.to].name)}</h2><p class="muted">${{ pick: 'to pick a card', discard: 'to choose discards', cost: 'to pay a cost from hand' }[U.cover.why] || ''}. Your hand shows when you're ready.</p><button class="btn" data-act="uncover">I'm ${esc(G.players[U.cover.to].name)}</button></div></div>` : '';
   return `<div class="table"><div class="board">${board.join('')}</div><aside class="side">${side.join('')}</aside></div>${cover}`;
 }
 
 // ---- views: setup ---------------------------------------------------------------------------------
 const changedKeys = () => Object.keys(DEFAULTS).filter((k) => U.settings[k] !== DEFAULTS[k]);
-const SET_LABEL = { hand: 'hand size', track: 'track length', cashPer: 'Throw cash', splat: 'wall splat' };
+const SET_LABEL = { hand: 'hand size', track: 'track length', cashPer: 'Throw cash', splat: 'wall splat', costed: 'costed cards', meter: 'meter from', meterCap: 'meter cap', deckSize: 'deck size' };
+const lc1 = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+const setVal = (k, v) => (k === 'costed' ? (v ? 'on' : 'off') : k === 'meter' ? (METER_FROM[v] ? lc1(METER_FROM[v]) : v) : v);
 function setupView() {
   const p = U.prefs;
   const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button data-act="pref" data-k="${key}" data-v="${v}" aria-pressed="${p[key] === v}">${l}</button>`).join('')}</div>`;
   const picker = (side, label) => `<div class="stack" style="gap:8px"><span class="label">${label}</span><div class="fighters">${Object.values(FIGHTERS).map((f) => `<button class="fpick" data-act="side" data-side="${side}" data-v="${f.id}" aria-pressed="${p.sides[side] === f.id}"><strong>${f.name}</strong><span>${esc(f.blurb)}</span></button>`).join('')}</div></div>`;
   const changed = changedKeys();
   return `<div class="setup">
-    <div class="stack" style="gap:8px"><h1>Guardbreakers: the wall track</h1><p class="lede">Branch B playtest table. Your deck is your health. A shared marker sits between you: Strikes push it towards the loser's wall, Armour gives ground, and a Throw cashes the distance from the centre. Get pushed off your end and you're splatted.</p></div>
+    <div class="stack" style="gap:8px"><h1>Guardbreakers: the wall track${U.settings.costed ? ' and meter' : ''}</h1><p class="lede">Branch B playtest table. Your deck is your health. A shared marker sits between you: Strikes push it towards the loser's wall, Armour gives ground, and a Throw cashes the distance from the centre. Get pushed off your end and you're splatted.${U.settings.costed ? ` Specials and Supers cost meter; whatever your meter can't cover, you pay in health. ${meterLoser(U.settings) ? 'Lose a clash and your card goes to your meter' : ''}${meterLoser(U.settings) && meterArmour(U.settings) ? '; ' : ''}${meterArmour(U.settings) ? `${meterLoser(U.settings) ? 'w' : 'W'}in with Armour and your top discard does` : ''}${U.settings.meter === 'none' ? 'There is no meter: every cost comes from health' : ''}.` : ''}</p></div>
     <div class="grid2">
       <div class="stack" style="gap:8px"><span class="label">Mode</span>${seg('mode', [['ai', 'Against the partner'], ['hot', 'Two players, one device'], ['watch', 'Watch two partners']])}</div>
       ${p.mode !== 'hot' ? `<div class="stack" style="gap:8px"><span class="label">${p.mode === 'watch' ? 'Partner A' : 'Partner'}</span>${seg('level', Object.entries(LEVELS).map(([k, v]) => [k, v.name]))}<p class="muted small">${esc(LEVELS[p.level].blurb)}</p></div>` : ''}
       ${p.mode === 'watch' ? `<div class="stack" style="gap:8px"><span class="label">Partner B</span>${seg('watchB', Object.entries(LEVELS).map(([k, v]) => [k, v.name]))}</div>` : ''}
     </div>
     <div class="pickers">${picker(0, p.mode === 'ai' ? 'Your fighter' : p.mode === 'hot' ? 'Player 1' : 'Side A')}${picker(1, p.mode === 'ai' ? "Partner's fighter" : p.mode === 'hot' ? 'Player 2' : 'Side B')}</div>
-    <div class="row"><label class="check"><input type="checkbox" data-act="notes" ${p.notes ? 'checked' : ''}> Board notes (lethal range, the cash, the walls, the token)</label></div>
-    <div class="row"><button class="btn" data-act="start">Start the match</button><span class="muted small">${changed.length ? `Settings changed from the tested version: ${changed.map((k) => SET_LABEL[k]).join(', ')}.` : esc(TESTED)}</span></div>
-    <p class="muted small">Partner strength in the sim (even decks): Hard beats Easy about 67 games in 100. Hard punishes habits; Medium can't be exploited but doesn't exploit you either, so it's a poor test of whether you read the board.</p>
+    <div class="row"><label class="check"><input type="checkbox" data-act="notes" ${p.notes ? 'checked' : ''}> Board notes (lethal range, costs, the meter, the cash, the walls, the token)</label></div>
+    <div class="row"><button class="btn" data-act="start">Start the match</button><span class="muted small">${changed.length ? `Settings changed from the tested version: ${changed.map((k) => `${SET_LABEL[k]} ${setVal(k, U.settings[k])}`).join(', ')}.` : esc(TESTED)}</span></div>
+    <p class="muted small">Partner strength (even decks, costed cards): Hard beats Easy about 66 games in 100. Hard punishes habits; Medium can't be exploited but doesn't exploit you either, so it's a poor test of whether you read the board. Easy ignores card costs.</p>
   </div>`;
 }
 
 // ---- views: rules, decks, lab, log, settings ----------------------------------------------------
 function rulesView() {
-  const s = U.settings, L = s.track, vals = Array.from({ length: L + 1 }, (_, k) => k * s.cashPer);
+  const s = U.settings, L = s.track, vals = Array.from({ length: L + 1 }, (_, k) => k * s.cashPer), N = deckSize(s), ml = meterLoser(s), ma = meterArmour(s);
+  const extra = N === 30 ? ' (30-card decks: one more fast card a type)' : '';
+  const deckLine = s.costed
+    ? `Each player has a ${N}-card deck: the same cards in each type: Jab ×${N === 30 ? 4 : 3} (speed 4, +1), Cross ×2 (speed 3, +2), Special ×1 (speed 3, +3, <b>cost 1</b>), Haymaker ×2 (speed 1, +3), Super ×1 (speed 4, +4, <b>cost 3</b>). A fighter's lean swaps one Jab of its type for a third Haymaker.`
+    : `Each player has a ${N}-card deck: per type, ${N === 30 ? 4 : 3} fast (speed 4, +1), 3 mid (speed 3, +2) and 3 heavy (speed 1, +3). A fighter's lean swaps one fast card of its type for a heavy one.`;
+  const gains = [ml ? 'the loser\'s played card goes to their meter instead of the discard pile (discarded as normal if the meter is full)' : '', ma ? 'when your Armour wins, the top card of your discard pile goes to your meter (if there is one and the meter isn\'t full)' : ''].filter(Boolean);
   return `<div class="rules"><h1>The rules</h1>
-    <p class="lede">The wall track, as simmed on 1 December 2026. Settings can change the track's numbers; these are the current ones.</p>
+    <p class="lede">The wall track (simmed 1 December 2026)${s.costed ? ', with costed cards and meter (simmed late on 1 December; on the page from 2 December)' : ', without card costs (Costed cards are off in Settings)'}. These are the current settings${extra}.</p>
     <div class="tri"><span class="t" data-t="S">Strike</span> beats <span class="t" data-t="T">Throw</span> beats <span class="t" data-t="A">Armour</span> beats <span class="t" data-t="S">Strike</span></div>
-    <h3>Set-up</h3><ul><li>Each player has a ${DECK_SIZE}-card deck: per type, 3 fast (speed 4, +1), 3 mid (speed 3, +2) and 3 heavy (speed 1, +3). A fighter's lean swaps one fast card of its type for a heavy one.</li>
+    <h3>Set-up</h3><ul><li>${deckLine}</li>
       <li>A track of ${2 * L + 1} spaces lies between the players: a centre and ${L} a side. Each player's wall is the end on their side. The marker starts in the centre.</li>
+      ${s.costed ? `<li>Each player has a <b>meter</b>: a face-up pile beside their deck, empty at the start, holding at most ${s.meterCap}. Meter cards are not health.</li>` : ''}
       <li>Shuffle and draw ${s.hand}. One player, chosen at random, holds the advantage token.</li></ul>
     <h3>Each round</h3><ol>
-      <li><b>Draw</b> back up to ${s.hand}. If you need more cards than your deck holds, you're out and you lose.</li>
+      <li><b>Draw</b> back up to ${s.hand}. If you need more cards than your deck holds, you're out and you lose.${s.costed ? ' If both players are out in the same round, the winner of the last clash wins.' : ''}</li>
       <li><b>Pick</b> a card face down; both reveal together.</li>
-      <li><b>Who wins:</b> different types follow the triangle. Same type: the faster card (higher speed) wins. An exact speed tie: the advantage token's holder wins, then passes the token to the other player.</li>
-      <li><b>The loss:</b> the loser discards their played card, plus the winning card's +x from hand, their choice, face up. If their hand runs out, the rest comes off the top of their deck. The winner's card goes back to their hand, face up.</li>
+      ${s.costed ? `<li><b>Pay costs</b> (win or lose): a costed card's cost comes from your meter first (spent meter is discarded); any shortfall comes from your hand, your choice, face up, and then from the top of your deck. Costs are paid before the clash's loss.</li>` : ''}
+      <li><b>Who wins:</b> different types follow the triangle. Same type: the faster card (higher speed) wins. An exact speed tie: the advantage token's holder wins, then passes the token to the other player.${s.costed ? ' A Super against a Jab of its type is a tie.' : ''}</li>
+      <li><b>The loss:</b> the loser ${ml ? 'puts their played card on their meter (or discards it if the meter is full)' : 'discards their played card'}, and discards the winning card's +x from hand, their choice, face up. If their hand runs out, the rest comes off the top of their deck. The winner's card goes back to their hand, face up.</li>
       <li><b>The track</b> (only the winner moves it):<ul>
         <li><b>Strike win:</b> the marker moves 1 towards the loser's wall. Pressure pushes them back.</li>
         <li><b>Armour win:</b> the marker moves 1 towards the winner's own wall. The hit is absorbed, but you give ground.</li>
         <li><b>Throw win:</b> the loser discards ${s.cashPer === 1 ? '1 more for each step' : `${s.cashPer} more for each step`} the marker is from the centre, on either side (${vals.join(' / ')} from the centre out); then it goes back to the centre. The grab that escapes the corner.</li>
         ${s.splat ? `<li><b>Wall splat:</b> if the marker would go past your end (their Strike, or your own Armour), you take +${s.splat} (from hand, then deck) and it stays at the end.</li>` : '<li><b>No wall splat</b> (set in Settings): the marker just stops at the end.</li>'}
       </ul></li>
+      ${s.costed ? `<li><b>Meter:</b> ${gains.length ? gains.join('; and ') + '.' : 'none (set in Settings): every cost is paid in health.'}</li>` : ''}
     </ol>
-    <h3>So</h3><ul><li>A loss costs your played card plus the +x: 2 to 4 cards, more on a Throw cash or a splat.</li><li>Every clash has one loser, so there are no draws.</li><li>Cornered, Armour stops their splatting Strike, but winning with it backs you into your own wall; a Throw gets you out and cashes on them.</li></ul>
+    <h3>So</h3><ul><li>A loss costs your played card plus the +x: 2 to ${s.costed ? 5 : 4} cards, more on a Throw cash, a splat${s.costed ? ', or a cost paid in health' : ''}.</li>
+      ${s.costed ? `<li>A Special or Super is worse than a free card when you pay for it in health, and good when your meter covers it.</li>` : ''}
+      <li>Every clash has one loser${s.costed ? '; a game ends with one winner even if both players run out together' : ', so there are no draws'}.</li><li>Cornered, Armour stops their splatting Strike, but winning with it backs you into your own wall; a Throw gets you out and cashes on them.</li></ul>
   </div>`;
 }
 function decksView() {
-  return `<div class="stack"><h1>Decks</h1><p class="lede">${DECK_SIZE} cards each, no costs: speed against damage is the only trade-off. Speed reads higher = faster.</p>
+  const s = U.settings;
+  return `<div class="stack"><h1>Decks</h1><p class="lede">${deckSize(s)} cards each${s.costed ? `. Specials (cost 1) and Supers (cost 3) are paid from meter first, then health; every other card is free` : ', no costs: speed against damage is the only trade-off'}. Speed reads higher = faster. These follow the current settings.</p>
     ${Object.values(FIGHTERS).map((f) => `<section class="stack" style="gap:10px"><div class="row"><h2>${f.name}</h2><span class="muted">${esc(f.blurb)}</span></div>
-      ${TYPES.map((t) => `<div class="cards-grid">${decklist(f.id).filter((c) => c.type === t).map((c) => `<div>${cardFace(c)}</div>`).join('')}</div>`).join('')}</section>`).join('')}</div>`;
+      ${TYPES.map((t) => `<div class="cards-grid">${decklist(f.id, s).filter((c) => c.type === t).map((c) => `<div>${cardFace(c)}</div>`).join('')}</div>`).join('')}</section>`).join('')}</div>`;
 }
 function labView() {
   const L = U.lab;
@@ -339,9 +415,14 @@ function labView() {
       <div class="stat-tile"><span class="label">Throw cashes</span><b>${(r.cashes / n).toFixed(2)}</b><span class="muted small">a game, ${(r.cashCards / Math.max(1, r.cashes)).toFixed(2)} cards each</span></div>
       <div class="stat-tile"><span class="label">Wall splats</span><b>${(r.splats / n).toFixed(2)}</b><span class="muted small">a game (${(r.self / n).toFixed(2)} into your own wall)</span></div>
       <div class="stat-tile"><span class="label">Marker in the centre</span><b>${pct(r.centre / Math.max(1, r.clashes))}</b><span class="muted small">of clashes</span></div>
-      <div class="stat-tile"><span class="label">Seat 1 wins</span><b>${pct(r.seat1 / n)}</b><span class="muted small">sides swap seats each game</span></div></div>`;
+      <div class="stat-tile"><span class="label">Seat 1 wins</span><b>${pct(r.seat1 / n)}</b><span class="muted small">sides swap seats each game</span></div>
+      ${r.costed !== null ? `<div class="stat-tile"><span class="label">Costed plays</span><b>${pct(r.costed / Math.max(1, r.plays))}</b><span class="muted small">of cards played</span></div>
+      <div class="stat-tile"><span class="label">Cost paid from meter</span><b>${pct(r.paidM / Math.max(1, r.paidM + r.paidH))}</b><span class="muted small">${(r.paidH / n / 2).toFixed(2)} from health a player a game</span></div>
+      <div class="stat-tile"><span class="label">Meter built</span><b>${((r.builtL + r.builtA) / n / 2).toFixed(2)}</b><span class="muted small">a player a game: ${(r.builtL / n / 2).toFixed(2)} from losses, ${(r.builtA / n / 2).toFixed(2)} from Armour</span></div>
+      <div class="stat-tile"><span class="label">Wasted at the cap</span><b>${(r.wasted / n / 2).toFixed(2)}</b><span class="muted small">a player a game</span></div>
+      <div class="stat-tile"><span class="label">Both out</span><b>${pct(r.bothOut / n)}</b><span class="muted small">of games, won by the last clash's winner</span></div>` : ''}</div>`;
   }
-  return `<div class="stack"><h1>Lab</h1><p class="lede">Partner against partner, many games, with the current settings. Sides swap seats every game. Medium is slow (about a third of a second a game).</p>
+  return `<div class="stack"><h1>Lab</h1><p class="lede">Partner against partner, many games, with the current settings (${U.settings.costed ? `costed cards, meter from ${lc1(METER_FROM[U.settings.meter])}, cap ${U.settings.meterCap}` : 'no card costs'}, ${deckSize(U.settings)}-card decks). Sides swap seats every game. Medium is slow (about a quarter of a second a game).</p>
     <div class="grid2"><label class="field"><span>Side A partner</span>${opt('a', lv)}</label><label class="field"><span>Side A fighter</span>${opt('fa', fs)}</label>
       <label class="field"><span>Side B partner</span>${opt('b', lv)}</label><label class="field"><span>Side B fighter</span>${opt('fb', fs)}</label>
       <label class="field"><span>Games</span>${opt('n', [[50, '50'], [100, '100'], [200, '200'], [500, '500'], [1000, '1,000']])}</label></div>
@@ -350,27 +431,40 @@ function labView() {
 }
 function logTab() {
   const all = U.games.filter((g) => g.humans?.some(Boolean));
-  const gs = all.filter((g) => g.rules === RULES_ID), old = all.length - gs.length;
+  const gs = all.filter((g) => RULES_IDS.includes(g.rules)), old = all.length - gs.length, nc = gs.filter((g) => g.rules === RULES_ID);
   const vs = {};
   for (const g of gs.filter((g) => g.mode === 'ai')) { const k = g.levels?.[1] || '?'; const e = (vs[k] ||= { n: 0, w: 0 }); e.n++; if (g.winner === 0) e.w++; }
   const lens = gs.map((g) => g.rounds).sort((a, b) => a - b), med = lens.length ? lens[lens.length >> 1] : 0;
   const ca = gs.reduce((s, g) => s + (g.cashes?.[0] || 0) + (g.cashes?.[1] || 0), 0), sp = gs.reduce((s, g) => s + (g.splats?.[0] || 0) + (g.splats?.[1] || 0), 0);
   const when = (t) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const setTxt = (g) => { const s = g.settings || {}; const d = Object.keys(DEFAULTS).filter((k) => s[k] !== undefined && s[k] !== DEFAULTS[k]); return d.length ? d.map((k) => `${SET_LABEL[k]} ${s[k]}`).join(', ') : 'tested'; };
-  const rows = gs.map((g) => `<tr><td>${esc(when(g.finishedAt))}</td><td>${g.mode === 'ai' ? `Partner (${esc(LEVELS[g.levels?.[1]]?.name || '?')})` : 'Two players'}</td><td>${esc(g.fighters.map((f) => FIGHTERS[f]?.name || f).join(' v '))}</td>
-    <td>${esc(g.winner >= 0 ? g.names[g.winner] : 'Draw')}${g.concede ? ' (concede)' : ''}</td><td class="r">${g.rounds}</td><td class="r">${(g.cashes || []).join('–')}</td><td class="r">${(g.splats || []).join('–')}</td><td>${esc(setTxt(g))}</td>
+  // costed-off games (wall-1dec) are compared with the 1 Dec tested settings, so they don't list "costed cards off"
+  const setTxt = (g) => { const s = g.settings || {}; const d = Object.keys(DEFAULTS).filter((k) => s[k] !== undefined && s[k] !== DEFAULTS[k] && !(g.rules !== RULES_ID && ['costed', 'meter', 'meterCap'].includes(k))); return d.length ? d.map((k) => `${SET_LABEL[k]} ${setVal(k, s[k])}`).join(', ') : 'tested'; };
+  const costTxt = (g) => { const mt = g.meter; if (!mt) return '—'; const pm = mt.paidMeter[0] + mt.paidMeter[1], ph = mt.paidHealth[0] + mt.paidHealth[1]; return `${pm} / ${ph}${g.bothOut ? ' · both out' : ''}`; };
+  const rows = gs.map((g) => `<tr><td>${esc(when(g.finishedAt))}</td><td>${g.rules === RULES_ID ? 'Costed' : 'No costs'}</td><td>${g.mode === 'ai' ? `Partner (${esc(LEVELS[g.levels?.[1]]?.name || '?')})` : 'Two players'}</td><td>${esc(g.fighters.map((f) => FIGHTERS[f]?.name || f).join(' v '))}</td>
+    <td>${esc(g.winner >= 0 ? g.names[g.winner] : 'Draw')}${g.concede ? ' (concede)' : ''}</td><td class="r">${g.rounds}</td><td class="r">${(g.cashes || []).join('–')}</td><td class="r">${(g.splats || []).join('–')}</td><td class="r">${esc(costTxt(g))}</td><td>${esc(setTxt(g))}</td>
     <td>${U.logConfirm === g.id ? `<button class="link" data-act="log-del" data-id="${esc(g.id)}">Delete?</button>` : `<button class="link" data-act="log-ask" data-id="${esc(g.id)}">Remove</button>`}</td></tr>`).join('');
-  return `<div class="stack"><h1>Playtest log</h1><p class="lede">Every finished wall-track game with a person in it, with the settings it ran under. ${U.backend === 'db' ? 'Saved to this page: it syncs across devices, and Claude can read it.' : 'Saved in this browser only.'}${old ? ` ${old} earlier game${old === 1 ? '' : 's'} under the 29 November Charge rules ${old === 1 ? 'is' : 'are'} kept but not shown; they're in the JSON copy.` : ''}</p>
+  const ncPaid = nc.reduce((a, g) => { const mt = g.meter; if (mt) { a.m += mt.paidMeter[0] + mt.paidMeter[1]; a.h += mt.paidHealth[0] + mt.paidHealth[1]; } return a; }, { m: 0, h: 0 });
+  return `<div class="stack"><h1>Playtest log</h1><p class="lede">Every finished wall-track game with a person in it, with the rules and settings it ran under: costed cards and meter (from 2 December), or the 1 December no-cost games. ${U.backend === 'db' ? 'Saved to this page: it syncs across devices, and Claude can read it.' : 'Saved in this browser only.'}${old ? ` ${old} earlier game${old === 1 ? '' : 's'} under the 29 November Charge rules ${old === 1 ? 'is' : 'are'} kept but not shown; they're in the JSON copy.` : ''}</p>
     <div class="stats"><div class="stat-tile"><span class="label">Games</span><b>${gs.length}</b></div><div class="stat-tile"><span class="label">Median length</span><b>${med}</b><span class="muted small">rounds</span></div>
       <div class="stat-tile"><span class="label">Cashes / splats</span><b>${gs.length ? (ca / gs.length).toFixed(1) : 0} / ${gs.length ? (sp / gs.length).toFixed(1) : 0}</b><span class="muted small">a game</span></div>
+      <div class="stat-tile"><span class="label">Costed games</span><b>${nc.length}</b><span class="muted small">${ncPaid.m + ncPaid.h ? `${pct(ncPaid.m / (ncPaid.m + ncPaid.h))} of cost paid from meter` : 'cost paid: none yet'}</span></div>
       ${Object.entries(vs).map(([k, e]) => `<div class="stat-tile"><span class="label">You v ${esc(LEVELS[k]?.name || k)}</span><b>${e.w}–${e.n - e.w}</b><span class="muted small">${pct(e.w / e.n)}</span></div>`).join('')}</div>
     <div class="row"><button class="btn ghost small" data-act="log-copy" ${all.length ? '' : 'disabled'}>Copy the log as JSON</button></div>
-    ${gs.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Against</th><th>Fighters</th><th>Winner</th><th class="r">Rounds</th><th class="r">Cashes</th><th class="r">Splats</th><th>Settings</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No wall-track games yet. Finish a match on the Play tab.</p>'}</div>`;
+    ${gs.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Rules</th><th>Against</th><th>Fighters</th><th>Winner</th><th class="r">Rounds</th><th class="r">Cashes</th><th class="r">Splats</th><th class="r" title="Cost paid from meter / from health, both players">Costs m/h</th><th>Settings</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No wall-track games yet. Finish a match on the Play tab.</p>'}</div>`;
 }
 function settingsView() {
   const s = U.settings;
-  const sel = (k, label, opts, note) => `<label class="field"><span>${label}</span><select data-act="set" data-k="${k}">${opts.map(([v, l]) => `<option value="${v}" ${s[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="muted small" style="font-weight:400">${note}</span></label>`;
+  const sel = (k, label, opts, note) => `<label class="field"><span>${label}</span><select data-act="set" data-k="${k}">${opts.map(([v, l]) => `<option value="${v}" ${s[k] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><span class="muted small" style="font-weight:400">${note}</span></label>`;
   return `<div class="stack"><h1>Settings</h1><p class="lede">The rules' numbers for new matches. Every logged game records the settings it ran under. ${U.backend === 'db' ? 'Saved to this page.' : 'Saved in this browser.'}</p>
+    <h3>Costs and meter</h3>
+    <div class="grid2">
+      ${sel('costed', 'Costed cards', [[true, 'On (tested)'], [false, 'Off: the 1 Dec no-cost deck, no meter']], 'On: Specials cost 1 and Supers cost 3, paid from meter, then health. Off plays exactly as the 1 December page.')}
+      ${sel('meter', 'Meter from', Object.entries(METER_FROM).map(([k, l]) => [k, k === 'both' ? `${l} (tested)` : l]), "Loser: the losing card goes to the loser's meter. Armour: an Armour win moves your top discard to your meter. None: costs are paid only in health.")}
+      ${sel('meterCap', 'Meter cap', [[2, '2'], [3, '3 (tested)'], [4, '4']], 'The most a meter holds. A losing card that would overfill it is discarded (wasted).')}
+      ${sel('deckSize', 'Deck size', [[27, '27 (tested)'], [30, '30: one more Jab a type']], 'The sim suggested 30 cards to bring the costed game back to about 12 rounds.')}
+    </div>
+    <p class="muted small">In the sim (Hard mirror): loser + Armour, 10.1 rounds, Specials and Supers 28% of plays, 70% of cost paid from meter; loser only, 25% and 63%; no meter, 14% and all from health. On this page, 30-card decks: 11.7 rounds.</p>
+    <h3>The track and the hand</h3>
     <div class="grid2">
       ${sel('track', 'Track length', [[2, '5 spaces (tested)'], [3, '7 spaces']], 'A centre and 2 or 3 spaces a side.')}
       ${sel('cashPer', 'Throw cash', [[1, '1 a step: 0 / 1 / 2 (tested)'], [2, '2 a step: 0 / 2 / 4']], 'What a Throw win cashes for each step the marker is from the centre. The bigger cash is the suggested next test.')}
@@ -386,7 +480,7 @@ const root = document.getElementById('app');
 function render() {
   const conn = { connecting: 'Connecting…', db: '<b>Saved to this page</b> · the log syncs across devices', local: '<b>This browser only</b>', none: 'Not saving' }[U.backend];
   const body = U.tab === 'play' ? (U.m ? tableView() : setupView()) : U.tab === 'rules' ? rulesView() : U.tab === 'decks' ? decksView() : U.tab === 'lab' ? labView() : U.tab === 'log' ? logTab() : settingsView();
-  root.innerHTML = `<header class="top"><div class="top-inner"><div class="brand"><b>GUARDBREAKERS</b><span>Playtest table · Branch B, the wall track</span></div>
+  root.innerHTML = `<header class="top"><div class="top-inner"><div class="brand"><b>GUARDBREAKERS</b><span>Playtest table · Branch B, the wall track${U.settings.costed ? ' and meter' : ''}</span></div>
     <nav class="tabs" aria-label="Sections">${TABS.map(([k, l]) => `<button class="tab" data-act="tab" data-v="${k}" aria-current="${U.tab === k ? 'page' : 'false'}">${l}${k === 'play' && U.m && U.m.G.phase !== 'over' ? ' ·' : ''}</button>`).join('')}</nav>
     <span class="conn">${conn}</span></div></header><main class="wrap">${body}</main>${U.toast ? `<div class="toast" role="status">${esc(U.toast)}</div>` : ''}`;
 }
@@ -400,7 +494,8 @@ root.addEventListener('click', (e) => {
     case 'side': U.prefs.sides = U.prefs.sides.slice(); U.prefs.sides[+el.dataset.side] = el.dataset.v; LS.put('prefs', U.prefs); break;
     case 'start': startMatch(); return;
     case 'pick': pick(G, persp, +el.dataset.id); advance(); return;
-    case 'mark': { const id = +el.dataset.id, n = G.cur.fromHand[persp]; if (U.marked.has(id)) U.marked.delete(id); else if (U.marked.size < n) U.marked.add(id); break; }
+    case 'meter': { const i = +el.dataset.i; U.meterOpen[i] = !U.meterOpen[i]; break; }
+    case 'mark': { const id = +el.dataset.id, n = owed(G, persp); if (U.marked.has(id)) U.marked.delete(id); else if (U.marked.size < n) U.marked.add(id); break; }
     case 'discard-go': discard(G, persp, [...U.marked]); U.marked = new Set(); advance(); return;
     case 'next': nextRound(G); if (m.mode === 'hot') U.cover = { to: 0, why: 'pick' }; advance(); return;
     case 'uncover': m.persp = U.cover.to; U.cover = null; break;
@@ -427,15 +522,18 @@ root.addEventListener('change', (e) => {
   if (a === 'speed') { U.watchSpeed = +el.value; }
   if (a === 'lab') { U.lab[el.dataset.k] = el.dataset.k === 'n' ? +el.value : el.value; }
   if (a === 'set') {
-    const v = Math.round(+el.value); if (!Number.isFinite(v)) return;
-    saveSettings({ ...U.settings, [el.dataset.k]: v }); render();
+    const k = el.dataset.k, d = DEFAULTS[k];
+    const v = typeof d === 'boolean' ? el.value === 'true' : typeof d === 'number' ? Math.round(+el.value) : el.value;
+    if (typeof v === 'number' && !Number.isFinite(v)) return;
+    saveSettings({ ...U.settings, [k]: v }); render();
   }
 });
 
 // ---- the lab: partner against partner, in chunks so the page stays responsive -----------------
 function runLab() {
   const L = U.lab;
-  L.running = true; L.done = 0; L.res = { n: 0, winsA: 0, draws: 0, rounds: 0, cashes: 0, cashCards: 0, splats: 0, self: 0, centre: 0, clashes: 0, seat1: 0 };
+  L.running = true; L.done = 0; L.res = { n: 0, winsA: 0, draws: 0, rounds: 0, cashes: 0, cashCards: 0, splats: 0, self: 0, centre: 0, clashes: 0, seat1: 0,
+    costed: U.settings.costed ? 0 : null, plays: 0, paidM: 0, paidH: 0, builtL: 0, builtA: 0, wasted: 0, bothOut: 0 };
   const base = (Date.now() >>> 0) % 1e6;
   const step = () => {
     if (!L.running) { render(); return; }
@@ -447,8 +545,15 @@ function runLab() {
       const r = L.res; r.n++; r.rounds += G.round;
       if (G.winner === -1) r.draws++; else if (G.winner === aSeat) r.winsA++;
       if (G.winner === 0) r.seat1++;
+      if (G.bothOut) r.bothOut++;
       for (const x of G.rounds) {
         r.clashes++; if (x.markerStart === 0) r.centre++;
+        if (r.costed !== null) {
+          for (let i = 0; i < 2; i++) { r.plays++; if (x.cost[i]) r.costed++; r.paidM += x.paidMeter[i]; r.paidH += x.costHand[i] + x.costDeck[i]; }
+          if (x.meterLoser !== null) r.builtL++;
+          if (x.absorb) r.builtA++;
+          if (x.meterWasted !== null) r.wasted++;
+        }
         if (x.wall.cash) { r.cashes++; r.cashCards += x.wall.cash; }
         if (x.wall.splat !== null) { r.splats++; if (x.wall.self) r.self++; }
       }

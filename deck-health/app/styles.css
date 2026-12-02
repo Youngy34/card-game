@@ -53,7 +53,7 @@ p { margin: 0; }
 .btn.gold { background: var(--throw); } .btn.charge { background: var(--charge); }
 .btn.small { font-size: 15px; padding: 6px 14px 7px; min-height: 36px; }
 .link { background: none; border: 0; padding: 4px 0; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: 14px; }
-.field { display: grid; gap: 4px; } .field > span { font-size: 13px; color: var(--ink-3); font-weight: 600; }
+.field { display: grid; gap: 4px; align-content: start; } .field > span { font-size: 13px; color: var(--ink-3); font-weight: 600; }
 select, input[type="number"] { background: var(--ground); border: 1px solid var(--line-2); padding: 9px 10px; font-size: 16px; border-radius: 0; width: 100%; min-height: 44px; }
 .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line-2); }
 .seg button { background: none; border: 0; padding: 9px 14px; min-height: 42px; cursor: pointer; color: var(--ink-2); font-size: 15px; }
@@ -158,11 +158,12 @@ button.card:disabled { cursor: default; }
 .notes li { padding: 6px 10px; background: var(--ground); border-left: 3px solid var(--line-2); }
 .notes li.bad { border-left-color: var(--bad); color: var(--ink); }
 .notes li.good { border-left-color: var(--good); color: var(--ink); }
+.notes li.warn { border-left-color: var(--throw); color: var(--ink); }
 .log { display: grid; gap: 2px; font-size: 14px; max-height: 440px; overflow-y: auto; }
 .log-row { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .log-row > b { font-family: var(--font-display); font-weight: 900; color: var(--ink-3); font-size: 16px; }
 .vsline { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.pool { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 4px 10px; font-size: 14px; }
+.pool { display: grid; grid-template-columns: auto repeat(var(--cols, 3), minmax(0, 1fr)); gap: 4px 10px; font-size: 14px; }
 .pool .h { color: var(--ink-3); font-size: 13px; }
 .pool .t { display: flex; gap: 6px; align-items: center; }
 .tdot { display: inline-block; width: 10px; height: 10px; background: var(--tc); }
@@ -190,7 +191,7 @@ button.card:disabled { cursor: default; }
 .tbl th { font-size: 13px; color: var(--ink-3); font-weight: 600; }
 .tbl td.r, .tbl th.r { text-align: right; }
 .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.stat-tile { background: var(--ground); padding: 10px 12px; display: grid; gap: 2px; }
+.stat-tile { background: var(--ground); padding: 10px 12px; display: grid; gap: 2px; align-content: start; }
 .stat-tile b { font-family: var(--font-display); font-weight: 900; font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
 .progress { height: 6px; background: var(--ground); } .progress div { height: 100%; background: var(--ink); transition: width 0.2s; }
 .rules { display: grid; gap: 14px; max-width: 72ch; }
@@ -199,3 +200,31 @@ button.card:disabled { cursor: default; }
 .tri { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-weight: 600; }
 .tri span.t { padding: 4px 10px; background: var(--tc); color: var(--ground); font-family: var(--font-display); font-weight: 800; font-size: 18px; text-transform: uppercase; }
 .confirm { border: 1px solid var(--bad); background: var(--panel); padding: 12px 14px; display: grid; gap: 10px; }
+
+/* costed cards and meter (2 Dec). The meter uses the old Charge lime: a bank you can see, not health. */
+.cost-badge { align-self: flex-start; margin: 0.1em 0.5em 0; display: inline-flex; align-items: baseline; gap: 0.35em; padding: 0.1em 0.75em 0.15em 0.55em; background: var(--charge); color: var(--ground); clip-path: polygon(0 0, 100% 0, calc(100% - 0.45em) 100%, 0 100%); }
+.cost-badge i { font-style: normal; font-size: 0.7em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.cost-badge b { font-family: var(--font-display); font-weight: 900; font-size: 1.3em; line-height: 1; }
+.mini-cost { font-style: normal; font-weight: 700; font-size: 12px; background: var(--charge); color: var(--ground); padding: 0 5px; }
+.lifebar.with-meter { grid-template-columns: minmax(0, 1fr) auto auto; }
+.meter { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 4px 9px; background: var(--ground); border: 1px solid var(--line-2); color: var(--ink); cursor: pointer; font: inherit; }
+.meter:hover { border-color: var(--ink-3); }
+.meter.full { border-color: var(--charge); }
+.meter-lab { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.pips { display: inline-flex; gap: 3px; }
+.pip { width: 7px; height: 16px; background: var(--panel-2); transform: skewX(-12deg); }
+.pip.on { background: var(--charge); }
+.meter-num { font-family: var(--font-display); font-weight: 900; font-size: 22px; line-height: 0.9; font-variant-numeric: tabular-nums; }
+.meter-num small { font-size: 13px; color: var(--ink-3); }
+.meter-cards { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ask.cost { border-color: var(--charge); }
+.cost-now { color: var(--ink-2); margin: 0; }
+.cost-now b { color: var(--charge); font-weight: 700; margin-right: 4px; }
+@media (max-width: 600px) {
+  .lifebar.with-meter { gap: 8px; }
+  .lifebar.with-meter .hp-num { font-size: 24px; }
+  .lifebar.with-meter .hp-word { display: none; }
+  .meter { gap: 5px; padding: 3px 7px; min-height: 36px; }
+  .meter-lab { display: none; }
+  .pip { width: 6px; height: 14px; }
+}

@@ -1,18 +1,55 @@
-// node deck-health/app/test.mjs [level] [games] — plays bot mirrors through playBots and checks the page's engine
-// against the sim: length, cashes, splats, and that every card is accounted for.
-import { playBots, DECK_SIZE } from './core.js';
-const lv = process.argv[2] || 'hard', n = +(process.argv[3] || 300);
-let rounds = 0, cashes = 0, cashCards = 0, splats = 0, centre = 0, clashes = 0, w0 = 0, bad = 0;
+// node deck-health/app/test.mjs [levelA[:levelB]] [games] [key=value ...]
+// Plays bot games through playBots and checks the page's engine against the sim: length, cashes, splats, the meter
+// measures (costed plays, cost paid from meter, meter built, wasted at the cap, both-out games), and that every card
+// is accounted for (deck, hand, discard, meter). With two levels, prints A's win rate (seats swap each game).
+//   node test.mjs hard 2000                       Hard mirror, tested settings (costed, meter from both, cap 3)
+//   node test.mjs hard 2000 meter=loser           loser-only meter
+//   node test.mjs hard 2000 costed=false          the 1 Dec wall track (no costs)
+//   node test.mjs easy:hard 2000                  Easy against Hard
+import { playBots, deckSize, DEFAULTS } from './core.js';
+const [la, lb = la] = (process.argv[2] || 'hard').split(':'), n = +(process.argv[3] || 300);
+const settings = {};
+for (const kv of process.argv.slice(4)) {
+  const [k, v] = kv.split('=');
+  settings[k] = v === 'true' ? true : v === 'false' ? false : Number.isFinite(+v) ? +v : v;
+}
+const cfg = { ...DEFAULTS, ...settings }, size = deckSize(cfg);
+let rounds = 0, cashes = 0, cashCards = 0, splats = 0, centre = 0, clashes = 0, seat1 = 0, winsA = 0, draws = 0, bad = 0;
+let plays = 0, costed = 0, paidM = 0, paidH = 0, builtL = 0, builtA = 0, wasted = 0, bothOut = 0, big5 = 0;
 for (let s = 1; s <= n; s++) {
-  const G = playBots([lv, lv], ['even', 'even'], {}, s * 7919);
+  const aSeat = la === lb ? 0 : s % 2;
+  const G = playBots(aSeat === 0 ? [la, lb] : [lb, la], ['even', 'even'], settings, s * 7919);
   if (G.phase !== 'over') bad++;
-  rounds += G.round; if (G.winner === 0) w0++;
+  rounds += G.round;
+  if (G.winner === 0) seat1++;
+  if (G.winner === -1) draws++; else if (G.winner === aSeat) winsA++;
+  if (G.bothOut) bothOut++;
   for (const r of G.rounds) {
     clashes++;
     if (r.markerStart === 0) centre++;
     if (r.wall.cash) { cashes++; cashCards += r.wall.cash; }
     if (r.wall.splat !== null) splats++;
+    for (let i = 0; i < 2; i++) { plays++; if (r.cost[i]) costed++; paidM += r.paidMeter[i]; paidH += r.costHand[i] + r.costDeck[i]; }
+    if (r.meterLoser !== null) builtL++;
+    if (r.absorb) builtA++;
+    if (r.meterWasted !== null) wasted++;
+    if (r.lost[1 - r.w] >= 5) big5++;
   }
-  for (const p of G.players) { const ids = [...p.deck, ...p.hand, ...p.discard].map((c) => c.id); if (new Set(ids).size !== DECK_SIZE || ids.length !== DECK_SIZE) bad++; }
+  // every card is somewhere exactly once
+  for (const p of G.players) {
+    const ids = [...p.deck, ...p.hand, ...p.discard, ...p.meter].map((c) => c.id);
+    if (new Set(ids).size !== size || ids.length !== size) bad++;
+    if (p.meter.length > cfg.meterCap) bad++;
+  }
 }
-console.log(`${lv} mirror, ${n} games: rounds ${(rounds / n).toFixed(1)}, cashes ${(cashes / n).toFixed(2)} a game at ${(cashCards / Math.max(1, cashes)).toFixed(2)}, splats ${(splats / n).toFixed(2)}, marker in the centre ${(100 * centre / clashes).toFixed(1)}%, seat 1 ${(100 * w0 / n).toFixed(1)}%, problems ${bad}`);
+const pct = (x) => (100 * x).toFixed(1) + '%', per = (x) => (x / n / 2).toFixed(2);
+const label = la === lb ? `${la} mirror` : `${la} v ${lb}`;
+console.log(`${label}, ${n} games, settings ${JSON.stringify(settings)}:`);
+console.log(`  rounds ${(rounds / n).toFixed(2)}; cashes ${(cashes / n).toFixed(2)} a game at ${(cashCards / Math.max(1, cashes)).toFixed(2)}; splats ${(splats / n).toFixed(2)}; marker in the centre ${pct(centre / clashes)}; seat 1 ${pct(seat1 / n)}; draws ${draws}`);
+if (la !== lb) console.log(`  ${la} wins ${pct((winsA + draws / 2) / n)} (±${(196 * Math.sqrt(0.25 / n)).toFixed(1)})`);
+if (cfg.costed) {
+  console.log(`  costed plays ${pct(costed / plays)}; cost paid from meter ${pct(paidM / Math.max(1, paidM + paidH))} (from health ${per(paidH)} a player a game)`);
+  console.log(`  meter built a player a game: from losses ${per(builtL)}, from Armour ${per(builtA)}; wasted at the cap ${per(wasted)}; both out ${pct(bothOut / n)}; clashes costing the loser 5+ ${pct(big5 / clashes)}`);
+}
+console.log(`  problems ${bad}`);
+if (bad) process.exitCode = 1;
