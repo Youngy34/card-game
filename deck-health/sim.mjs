@@ -34,6 +34,9 @@ cfg.burstOrder = opt('--burstorder', 'winner');
 if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); if (args.includes('--overshoot')) cfg.overshoot = true; if (opt('--tie')) cfg.tieRule = opt('--tie'); if (args.includes('--zones')) cfg.zones = true; if (args.includes('--stagger')) { cfg.stagger = true; if (opt('--stagcap') != null) cfg.stagCap = +opt('--stagcap'); if (opt('--sv') != null) cfg.sv = +opt('--sv'); cfg.stagMode = opt('--stagmode', 'bonus'); } if (opt('--strikeplus')) cfg.strikePlus = +opt('--strikeplus'); } // health (default) | threat
 // Wall track (1 Dec): --wall [--walltrack 2] [--wallcash owner] [--kw 0.03] [--plus G:1]
 if (args.includes('--wall')) { cfg.wall = true; cfg.wallTrack = +opt('--walltrack', 2); if (opt('--wallcash')) cfg.wallCash = opt('--wallcash'); if (opt('--kw') != null) cfg.kw = +opt('--kw'); }
+// Meter (1 Dec, late): --meter none|loser|armour|both turns on card costs (paid on reveal: meter, then hand, then
+// deck) and sets where meter comes from; --metercap 3; --mv 0.5 (bots' value of a meter card)
+if (opt('--meter')) { const m = opt('--meter'); cfg.costs = true; cfg.meterLoser = m === 'loser' || m === 'both'; cfg.meterArmour = m === 'armour' || m === 'both'; cfg.meterCap = +opt('--metercap', 3); if (opt('--mv') != null) cfg.mv = +opt('--mv'); }
 if (opt('--plus')) cfg.typePlus = Object.fromEntries(opt('--plus').split(',').map((kv) => { const [k, v] = kv.split(':'); return [k, +v]; }));
 if (opt('--bands')) cfg.bands = opt('--bands').split(',').map(Number);
 const pos = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1].startsWith('-')));
@@ -192,6 +195,7 @@ function mirrorStats(kind, n, seed) {
   if (cfg.momentum) out.push(momStats(games));
   if (cfg.momentum) out.push(stagStats(games));
   if (cfg.wall) out.push(wallStats(games));
+  if (cfg.costs) out.push(meterStats(games));
   if (cfg.bank === 'loserauto') out.push(autoStats(games));
   return out.join('\n');
 }
@@ -257,7 +261,9 @@ function wallStats(games) {
     clashes++;
     const m0 = e.wallBefore ?? 0;
     atPos[Math.abs(m0)] = (atPos[Math.abs(m0)] || 0) + 1;
-    for (let i = 0; i < 2; i++) { const mi = i === 1 ? m0 : -m0; add(mi, e.picks[i].type); } // + = marker towards your opponent's wall
+    // + = marker towards your opponent's wall. g.marker + is towards player 1's wall, so player 0 reads it as is
+    // (same as view()). Fixed 1 Dec evening: this line had the sign flipped, so tables before then are mirrored.
+    for (let i = 0; i < 2; i++) { const mi = i === 0 ? m0 : -m0; add(mi, e.picks[i].type); }
     if (e.res.w >= 0) {
       wins++;
       const s = e.wall || {};
@@ -271,6 +277,39 @@ function wallStats(games) {
   return `  wall: cashes ${(cashes / n).toFixed(2)} a game (${(cashCards / Math.max(1, cashes)).toFixed(2)} cards each; sizes ${Object.entries(cashSize).map(([k, c]) => k + ': ' + c).join(', ')}); wall splats ${(splats / n).toFixed(2)} a game, self (Armour into own wall) ${(selfSplats / n).toFixed(2)}; clashes costing the loser 5+ ${pct(big5 / Math.max(1, wins))}
   marker before the clash: ${Object.keys(atPos).sort().map((k) => `|${k}| ${pct(atPos[k] / clashes)}`).join(', ')}
   type mix by marker (your side, + = towards their wall): ${keys.map((k) => `${k > 0 ? '+' : ''}${k}: ${sh(mix[k])}`).join('; ')}`;
+}
+// Meter stats (1 Dec, late): costed plays, how they were paid, meter flow, swing.
+function meterStats(games) {
+  const n = games.length;
+  let plays = 0, costed = 0, costSum = 0, paidM = 0, paidH = 0, builtL = 0, builtA = 0, wasted = 0, big5 = 0, clashes = 0, endMeter = 0;
+  const byMeter = {}; // meter before -> { plays, costed }
+  for (const g of games) {
+    for (const e of g.log) {
+      clashes++;
+      for (let i = 0; i < 2; i++) {
+        plays++;
+        const mb = e.meterBefore ? e.meterBefore[i] : 0, c = (e.picks[i].cards ? e.picks[i].cards[0] : e.picks[i]).cost || 0;
+        const r = (byMeter[mb] ||= { plays: 0, costed: 0 }); r.plays++;
+        if (c) { costed++; r.costed++; costSum += c; }
+      }
+      if (e.paidMeter) for (let i = 0; i < 2; i++) { paidM += e.paidMeter[i]; paidH += e.paidHealth[i]; }
+      if (e.meterLoser != null) builtL++;
+      if (e.meterArmour != null) builtA++;
+      if (e.meterWasted != null) wasted++;
+      if (e.res.w >= 0) {
+        const l = 1 - e.res.w, s = e.wall || {};
+        const lossL = 1 + e.picks[e.res.w].x + (s.hurt ? s.hurt[l] : 0) + (e.paidHealth ? e.paidHealth[l] : 0);
+        if (lossL >= 5) big5++;
+      }
+    }
+    endMeter += g.g.players[0].charge.length + g.g.players[1].charge.length;
+  }
+  const per = (x) => (x / n / 2).toFixed(2);
+  const keys = Object.keys(byMeter).map(Number).sort((a, b) => a - b);
+  return `  meter: costed plays ${pct(costed / plays)} (cost ${(costSum / Math.max(1, costed)).toFixed(2)} each); cost paid from meter ${pct(paidM / Math.max(1, paidM + paidH))}, from health ${pct(paidH / Math.max(1, paidM + paidH))} (${per(paidH)} cards a player a game)
+  meter built a player a game: from losses ${per(builtL)}, from Armour ${per(builtA)}; wasted at the cap ${per(wasted)}; unspent at the end ${per(endMeter)}
+  clashes costing the loser 5+ (loss, wall, cost) ${pct(big5 / clashes)}
+  costed share of plays by meter held: ${keys.map((k) => `${k}: ${pct(byMeter[k].costed / byMeter[k].plays)} (${byMeter[k].plays})`).join('; ')}`;
 }
 // Stagger stats (30 Nov). Also run on no-stagger arms for the swing and loss figures.
 function stagStats(games) {

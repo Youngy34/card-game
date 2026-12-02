@@ -59,7 +59,28 @@ function noCostDeck(lean) {
     return [...Array(l ? 2 : 3).fill([t, 1, 1, 0, null]), ...Array(3).fill([t, 2, 2, 0, null]), ...Array(l ? 4 : 3).fill([t, 4, 3, 0, null])];
   });
 }
+// Meter-costed deck (1 Dec, late): per type Jab x3 (speed 4, +1), Cross x2 (speed 3, +2), Special x1 (speed 3, +4,
+// cost 1), Haymaker x2 (speed 1, +3), Super x1 (speed 5, +4, cost 2). Lean: 2 Jabs and 3 Haymakers. Ranks as
+// elsewhere (lower = faster): Super 0, Jab 1, Cross/Special 2, Haymaker 4.
+function meterDeck(lean, sp = [2, 4, 1], su = [0, 4, 2]) {
+  return ['P', 'B', 'G'].flatMap((t) => {
+    const l = t === lean;
+    return [...Array(l ? 2 : 3).fill([t, 1, 1, 0, null]), ...Array(2).fill([t, 2, 2, 0, null]), [t, ...sp, null], ...Array(l ? 3 : 2).fill([t, 4, 3, 0, null]), [t, ...su, null]];
+  });
+}
 export const DECKS = {
+  mc_even: { tri: meterDeck(null) },
+  mc_grappler: { tri: meterDeck('B') },
+  mc_striker: { tri: meterDeck('P') },
+  // repricing probes (1 Dec, late): a = Special +3 c1, Super sp5 +3 c2; b = Special +3 c1, Super sp5 +4 c3;
+  // c = Special +3 c2... see results/meter/
+  mca_even: { tri: meterDeck(null, [2, 3, 1], [0, 3, 2]) },
+  mcb_even: { tri: meterDeck(null, [2, 3, 1], [0, 4, 3]) },
+  mcc_even: { tri: meterDeck(null, [2, 4, 2], [0, 3, 2]) },
+  mcd_even: { tri: meterDeck(null, [2, 3, 1], [1, 4, 3]) },
+  // chosen pricing for the meter-source runs: Special speed 3 +3 cost 1; Super speed 4 +4 cost 3
+  mcd_grappler: { tri: meterDeck('B', [2, 3, 1], [1, 4, 3]) },
+  mcd_striker: { tri: meterDeck('P', [2, 3, 1], [1, 4, 3]) },
   nc_even: { tri: noCostDeck(null) },
   nc_grappler: { tri: noCostDeck('B') },
   nc_striker: { tri: noCostDeck('P') },
@@ -409,6 +430,7 @@ export function playGame(spec, bots, R, cfg = {}) {
       p.hand = p.hand.filter((c) => !ids.has(c.id));
       for (const id of ids) p.known.delete(id);
     });
+    if (cfg.costs) payCosts(g, picks, entry, bots, R);
     if (cfg.keep && res.w >= 0) {
       resolveKeep(g, bots, picks, res, entry, R, cfg);
       log.push(entry);
@@ -430,7 +452,11 @@ export function playGame(spec, bots, R, cfg = {}) {
       W.hand.push(back);
       W.known.add(back.id);
       // Loser: card(s) + x from hand.
-      L.discard.push(...picks[l].cards);
+      if (cfg.meterLoser) {
+        // meter (1 Dec, late): the loser's played card goes to their meter (discarded if full)
+        const cap = cfg.meterCap ?? 3;
+        if (L.charge.length < cap) { L.charge.push(...picks[l].cards); entry.meterLoser = l; } else { L.discard.push(...picks[l].cards); entry.meterWasted = l; }
+      } else L.discard.push(...picks[l].cards);
       let xHand = picks[w].x;
       // stagger 'grey' (1 Dec): a winning Strike's +x goes from the top of the loser's deck to their stagger pile
       // instead of discards (any shortfall from hand).
@@ -463,7 +489,9 @@ export function playGame(spec, bots, R, cfg = {}) {
         entry.healed = hc;
       }
       if (cfg.stagger) staggerAfter(g, picks, res, entry, cfg);
+      if (cfg.costs) for (let k = n; k < xHand && L.deck.length; k++) L.discard.push(L.deck.pop()); // +x past the hand comes off the deck
       if (cfg.wall) wallAfter(g, picks, res, entry, cfg, bots, R);
+      if (cfg.meterArmour && picks[w].type === 'G' && W.discard.length && W.charge.length < (cfg.meterCap ?? 3)) { W.charge.push(W.discard.pop()); entry.meterArmour = w; } // Armour absorbs: a discard to meter
       if (cfg.momentum) momentumAfter(g, picks, res, entry, cfg, bots, R);
     }
     log.push(entry);
@@ -675,6 +703,29 @@ function staggerAfter(g, picks, res, entry, cfg) {
   }
   s.after = g.players.map((p) => p.stag.length);
   entry.stag = s;
+}
+
+// ---- costs and meter (1 Dec, late) ----------------------------------------------------------------
+// A costed card is paid on reveal, win or lose: meter first (spent meter is discarded), then the shortfall from
+// hand (the player's choice, via bot.discard), then the top of the deck. Meter lives in p.charge (face up).
+function payCosts(g, picks, entry, bots, R) {
+  entry.cost = [0, 0]; entry.paidMeter = [0, 0]; entry.paidHealth = [0, 0];
+  entry.meterBefore = g.players.map((p) => p.charge.length);
+  for (let i = 0; i < 2; i++) {
+    const P = g.players[i], c = picks[i].cards.reduce((s, x) => s + (x.cost || 0), 0);
+    if (!c) continue;
+    entry.cost[i] = c;
+    const m = Math.min(c, P.charge.length);
+    for (let k = 0; k < m; k++) P.discard.push(P.charge.shift());
+    let short = c - m;
+    const nh = Math.min(short, P.hand.length);
+    if (nh > 0) {
+      const ds = bots[i].discard(view(g, i), nh, R);
+      for (const d of ds) { const k = P.hand.findIndex((h) => h.id === d.id); if (k < 0) throw new Error('cost discard not in hand'); P.hand.splice(k, 1); P.known.delete(d.id); P.discard.push(d); }
+    }
+    for (let k = nh; k < short && P.deck.length; k++) P.discard.push(P.deck.pop());
+    entry.paidMeter[i] = m; entry.paidHealth[i] = short;
+  }
 }
 
 // ---- wall track (Mark, 1 Dec) -------------------------------------------------------------------

@@ -51,7 +51,7 @@ export function winChanceF(me, op) {
 export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
   return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
-    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw };
+    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -166,10 +166,22 @@ function wallValue(v, a, b, cfg, ev) {
     if (meW) opLoss += cash; else myLoss += cash;
     if (cash || cfg.wallCash !== 'owner') m = 0;
   }
+  // costs and meter (1 Dec, late): pay meter first, the rest in health; then the meter gains (loser's card,
+  // Armour absorb), capped. A meter card is valued at mv of a card as a threat to the other player.
+  let myM = 0, opM = 0;
+  if (cfg.costs) {
+    const ca = A.cost || 0, cb = B.cost || 0, cap = cfg.meterCap ?? 3;
+    const pa = Math.min(ca, v.myCharge || 0), pb = Math.min(cb, v.opCharge || 0);
+    myLoss += ca - pa; opLoss += cb - pb;
+    myM = (v.myCharge || 0) - pa; opM = (v.opCharge || 0) - pb;
+    if (cfg.meterLoser) { if (meW) opM = Math.min(cap, opM + 1); else myM = Math.min(cap, myM + 1); }
+    if (cfg.meterArmour && W.type === 'G') { if (meW) myM = Math.min(cap, myM + 1); else opM = Math.min(cap, opM + 1); }
+  }
   const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
   if (meOut && opOut) return 0;
   if (opOut) return 1;
   if (meOut) return -1;
+  if (cfg.costs) { const mv = ev.mv ?? cfg.mv ?? 0.5; return 2 * winChanceF(v.myDeck - myLoss - mv * opM, v.opDeck - opLoss - mv * myM) - 1 + kw * m; }
   return 2 * winChance(v.myDeck - myLoss, v.opDeck - opLoss) - 1 + kw * m;
 }
 function outcomeValue(v, a, b, cfg, ev) {
@@ -648,6 +660,7 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('noburst')) o.noBurst = true;
   for (const m of mods) if (/^sv[\d.]+$/.test(m)) o.sv = +m.slice(2); // value of a stagger card (threat)
   for (const m of mods) if (/^kw[\d.]+$/.test(m)) o.kw = +m.slice(2); // value of a step towards their wall
+  for (const m of mods) if (/^mv[\d.]+$/.test(m)) o.mv = +m.slice(2); // value of a meter card (costs on)
   const bot = makeBase(base, o);
   bot.kind = kind;
   // Momentum track: rules of thumb (random type; commit with room, play cheap when low), always cheapest, always dearest.
@@ -716,5 +729,9 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('throwcorner')) habit('B', (v) => v.marker <= -(v.cfg.wallTrack || 2));
   if (mods.includes('strikepress')) habit('P', (v) => v.marker >= 1);
   if (mods.includes('armourload')) habit('G', (v) => (v.myStag || 0) >= 2);
+  // meter habits (1 Dec, late): nocost — never a costed card while holding a free one; alwayscost — the dearest
+  // costed card the meter covers, whenever there is one. Otherwise the base bot's choice.
+  if (mods.includes('nocost')) { const ch = bot.choose; bot.choose = (v, R) => { const f = v.hand.filter((c) => !c.cost); return f.length && f.length < v.hand.length ? ch({ ...v, hand: f }, R) : ch(v, R); }; }
+  if (mods.includes('alwayscost')) { const ch = bot.choose; bot.choose = (v, R) => { const c = v.hand.filter((x) => x.cost && x.cost <= (v.myCharge || 0)).sort((a, b) => b.cost - a.cost); return c.length ? c[0] : ch(v, R); }; }
   return bot;
 }
