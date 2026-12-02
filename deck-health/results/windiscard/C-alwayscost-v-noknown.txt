@@ -1,0 +1,2 @@
+reader+alwayscost v reader+noknown: 57.5% (±2.2), draws 0.0%, rounds 11.6, 2000 games
+reader      v reader+noknown: 65.5% (±2.1), draws 0.0%, rounds 11.6, 2000 games

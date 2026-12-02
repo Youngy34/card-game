@@ -1,0 +1,21 @@
+reader mirror, 2000 games, deck m36_even fa m36_grappler fb m36_striker, keep off, bank none, super 0, k 0.4, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 12.3, median 12, p10 11, p90 14, min 8, max 16
+  seat 1 wins 47.5% (±2.2), draws 0.0%
+  token decides 13.8% of clashes (1.69 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 4.2 on average
+  plays by weight: +0 0.0%, +1 29.5%, +2 17.9%
+  plays by type: P 48.2%, B 26.2%, G 25.6%
+  P played while holding 2+ weights of it (11509): lightest 49.7%, heaviest 44.4%, middle 5.8%
+  B played while holding 2+ weights of it (8587): lightest 46.8%, heaviest 43.2%, middle 9.9%
+  G played while holding 2+ weights of it (8726): lightest 18.0%, heaviest 67.1%, middle 15.0%
+  hands missing a type at reveal 34.8%; opponent's known cards 0.00 a round on average
+  damage per decided clash 3.26; per decided game the loser lost 24.9 cards, the winner 15.0 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 37.3%
+  side A (m36_grappler) wins 52.4% (±2.2) over both seats
+  wall: cashes 1.85 a game (1.44 cards each; sizes 1: 2072, 2: 1632); wall splats 1.22 a game, self (Armour into own wall) 0.35; clashes costing the loser 5+ 19.9%
+  marker before the clash: |0| 35.8%, |1| 36.8%, |2| 27.4%
+  type mix by marker (your side, + = towards their wall): -2: S 35.4% / T 48.5% / A 16.0% (6703); -1: S 38.2% / T 34.2% / A 27.5% (9026); 0: S 51.3% / T 13.5% / A 35.2% (17550); +1: S 52.6% / T 24.7% / A 22.7% (9026); +2: S 60.3% / T 28.2% / A 11.5% (6703)
+  meter: costed plays 20.8% (cost 2.03 each); cost paid from meter 78.6%, from health 21.4% (1.10 cards a player a game)
+  meter built a player a game: from losses 5.49, from Armour 0.00; wasted at the cap 0.63; unspent at the end 1.44
+  clashes costing the loser 5+ (loss, wall, cost) 22.2%
+  costed share of plays by meter held: 0: 6.8% (14139); 1: 17.1% (15318); 2: 23.8% (10835); 3: 46.1% (8716)

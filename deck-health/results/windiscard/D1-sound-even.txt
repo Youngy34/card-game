@@ -1,0 +1,20 @@
+sound mirror, 400 games, deck m39_even, keep off, bank none, super 0, k 0.4, heal off, EX off, guard1 off, strike off, token on, seed 1
+  rounds: mean 12.1, median 12, p10 11, p90 13, min 9, max 15
+  seat 1 wins 53.5% (±4.9), draws 0.0%
+  token decides 11.9% of clashes (1.44 a game)
+  ties 0.0% of clashes; heals 0.00 a game; longest win streak 3.8 on average
+  plays by weight: +0 0.0%, +1 40.1%, +2 21.0%
+  plays by type: P 36.1%, B 28.4%, G 35.5%
+  P played while holding 2+ weights of it (2272): lightest 60.2%, heaviest 33.8%, middle 6.1%
+  B played while holding 2+ weights of it (1847): lightest 57.4%, heaviest 35.3%, middle 7.3%
+  G played while holding 2+ weights of it (2213): lightest 43.7%, heaviest 48.2%, middle 8.2%
+  hands missing a type at reveal 33.1%; opponent's known cards 0.00 a round on average
+  damage per decided clash 2.99; per decided game the loser lost 21.9 cards, the winner 14.1 (and healed 0.0)
+  comebacks (winner was 4+ cards behind at some point) 49.0%
+  wall: cashes 1.59 a game (1.33 cards each; sizes 1: 425, 2: 211); wall splats 0.45 a game, self (Armour into own wall) 0.43; clashes costing the loser 5+ 14.0%
+  marker before the clash: |0| 46.1%, |1| 35.1%, |2| 18.8%
+  type mix by marker (your side, + = towards their wall): -2: S 39.8% / T 28.1% / A 32.0% (906); -1: S 37.4% / T 25.5% / A 37.0% (1693); 0: S 32.1% / T 30.7% / A 37.2% (4452); +1: S 39.8% / T 27.8% / A 32.4% (1693); +2: S 42.6% / T 24.0% / A 33.4% (906)
+  meter: costed plays 16.2% (cost 2.06 each); cost paid from meter 82.9%, from health 17.1% (0.69 cards a player a game)
+  meter built a player a game: from losses 5.18, from Armour 0.00; wasted at the cap 0.85; unspent at the end 1.85
+  clashes costing the loser 5+ (loss, wall, cost) 15.2%
+  costed share of plays by meter held: 0: 2.9% (2480); 1: 10.9% (2833); 2: 18.5% (2206); 3: 36.0% (2131)

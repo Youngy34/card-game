@@ -1,0 +1,5 @@
+random      v reader: 26.5% (±1.9), draws 0.0%, rounds 11.5, 2000 games
+thumb       v reader: 30.3% (±2.0), draws 0.0%, rounds 11.2, 2000 games
+reader+nocost v reader: 39.3% (±2.1), draws 0.0%, rounds 11.9, 2000 games
+reader+alwayscost v reader: 52.5% (±2.2), draws 0.0%, rounds 11.4, 2000 games
+reader+noknown v reader: 49.8% (±2.2), draws 0.0%, rounds 11.3, 2000 games

@@ -1,0 +1,1 @@
+reader v sound: reader wins 48.3% (±4.9), draws 0.0%, rounds 11.7, 400 games; plays Strike/Throw/Armour — A 46% / 32% / 21%, B 35% / 29% / 36%
