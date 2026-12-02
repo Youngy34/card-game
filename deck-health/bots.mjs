@@ -462,73 +462,77 @@ const ETYPES = ['P', 'B', 'G', 'D'];
 const classOf = (c) => c.type + ((c.cost || 0) > 0 ? 'c' : c.x >= 3 ? 'h' : 'l');
 function exploitChooser(opts) {
   const k = opts.ek ?? 2, tv0 = opts.tv0 ?? 0.06, tvs = opts.tvs ?? 0.15, nC = opts.nc ?? 1, es = opts.es ?? 0.03;
-  const useClass = !opts.etype;
-  const mem = { cells: new Map(), cls: new Map(), pending: null, LQ: 0, LU: 0 };
+  const useClass = !opts.etype, useU = useClass && !opts.nounif;
+  // tallies: O (observed) and, for each hypothesis h (0 = Sound's mix Q, 1 = any card evenly U), E[h] (expected)
+  const mem = { cells: new Map(), cls: new Map(), pending: null, LQ: 0, LU: 0, pU: 0 };
   const cellOf = (v) => {
     const m = -v.marker; // the marker from the opponent's side (+ = towards my wall)
     if (!v.cfg.costs) return 'm' + m;
     const om = v.opCharge || 0;
     return 'm' + m + 'e' + (om === 0 ? 0 : om >= 3 ? 2 : 1);
   };
-  const tally = (key) => { let c = mem.cells.get(key); if (!c) mem.cells.set(key, (c = { O: [0, 0, 0, 0], E: [0, 0, 0, 0], n: 0 })); return c; };
-  const ctally = (key) => { let c = mem.cls.get(key); if (!c) mem.cls.set(key, (c = { O: 0, E: 0 })); return c; };
+  const tally = (key) => { let c = mem.cells.get(key); if (!c) mem.cells.set(key, (c = { O: [0, 0, 0, 0], E: [[0, 0, 0, 0], [0, 0, 0, 0]], n: 0 })); return c; };
+  const ctally = (key) => { let c = mem.cls.get(key); if (!c) mem.cls.set(key, (c = { O: 0, E: [0, 0] })); return c; };
+  const cardOf = (b) => (b.cards ? b.cards[0] : b);
   return (v, R) => {
-    // record what they played last clash, against the state and Q stored then
     const pc = v.opPlayedCards || [];
     if (mem.pending && pc.length === mem.pending.len + 1) {
-      const card = pc[pc.length - 1], t = ETYPES.indexOf(card.type);
-      for (const key of [mem.pending.cell, 'all']) {
+      const card = pc[pc.length - 1], t = ETYPES.indexOf(card.type), ck = classOf(card), P = mem.pending;
+      for (const key of [P.cell, 'all']) {
         const c = tally(key); c.n++; if (t >= 0) c.O[t]++;
-        for (let i = 0; i < 4; i++) c.E[i] += mem.pending.q[i];
+        for (let h = 0; h < 2; h++) for (let i = 0; i < 4; i++) c.E[h][i] += P.tt[h][i];
       }
-      ctally(classOf(card)).O++;
-      for (const [ck, e] of mem.pending.qc) ctally(ck).E += e;
-      // which explains their card better: Sound's mix (Q) or any card evenly (U)? (log-likelihood by class)
-      const ck = classOf(card);
-      mem.LQ += Math.log(Math.max(0.02, mem.pending.qc.get(ck) || 0));
-      mem.LU += Math.log(Math.max(0.02, mem.pending.uc.get(ck) || 0));
+      ctally(ck).O++;
+      for (let h = 0; h < 2; h++) for (const [kk, e] of P.cc[h]) ctally(kk).E[h] += e;
+      // which explains their card better: Q or U? (log-likelihood by class; prior 1 in 4 for U)
+      mem.LQ += Math.log(Math.max(0.02, P.cc[0].get(ck) || 0));
+      mem.LU += Math.log(Math.max(0.02, P.cc[1].get(ck) || 0));
+      mem.pU = useU ? 1 / (1 + 3 * Math.exp(mem.LQ - mem.LU)) : 0;
     }
     mem.pending = null;
     const st = sound2Strategy(v, R, { ...opts, withQ: true });
-    const qT = [0, 0, 0, 0], qc = new Map(), uc = new Map();
-    st.opMoves.forEach((b, j) => { const t = ETYPES.indexOf(b.type); if (t >= 0) qT[t] += st.Q[j]; const ck = classOf(b.cards ? b.cards[0] : b); qc.set(ck, (qc.get(ck) || 0) + st.Q[j]); uc.set(ck, (uc.get(ck) || 0) + st.U[j]); });
+    const bases = [st.Q, st.U];
+    const tt = [[0, 0, 0, 0], [0, 0, 0, 0]], cc = [new Map(), new Map()];
+    st.opMoves.forEach((b, j) => {
+      const t = ETYPES.indexOf(b.type), ck = classOf(cardOf(b));
+      for (let h = 0; h < 2; h++) { if (t >= 0) tt[h][t] += bases[h][j]; cc[h].set(ck, (cc[h].get(ck) || 0) + bases[h][j]); }
+    });
     const cell = cellOf(v);
-    mem.pending = { len: pc.length, cell, q: qT, qc, uc };
+    mem.pending = { len: pc.length, cell, tt, cc };
     const g = mem.cells.get('all'), c = mem.cells.get(cell);
     let probs = st.probs;
     if (g && g.n >= 2) {
-      const rG = g.O.map((o, i) => (o + k) / (g.E[i] + k));
-      const r = c ? c.O.map((o, i) => (o + k * rG[i]) / (c.E[i] + k)) : rG;
-      const rC = (ck) => { const x = mem.cls.get(ck); return x ? (x.O + k) / (x.E + k) : 1; };
-      const qm = st.Q.map((q, j) => {
-        const b = st.opMoves[j], t = ETYPES.indexOf(b.type);
-        let w = q * (r[t] ?? 1);
-        if (useClass && t >= 0) w *= rC(classOf(b.cards ? b.cards[0] : b)) / rG[t];
-        return w;
-      });
-      const zq = qm.reduce((s, x) => s + x, 0);
-      if (zq > 0) {
-        for (let j = 0; j < qm.length; j++) qm[j] /= zq;
-        // mix in 'any card evenly' by its posterior (prior 1 in 4); a sound player stays near 0
-        const pU = useClass && !opts.nounif ? 1 / (1 + 3 * Math.exp(mem.LQ - mem.LU)) : 0;
-        for (let j = 0; j < qm.length; j++) qm[j] = (1 - pU) * qm[j] + pU * st.U[j];
-        mem.pU = pU;
-        // distance from Q, measured over classes (types only in v1)
-        const dist = new Map();
-        st.opMoves.forEach((b, j) => { const key = useClass ? classOf(b.cards ? b.cards[0] : b) : b.type; dist.set(key, (dist.get(key) || 0) + qm[j] - st.Q[j]); });
-        let tv = 0; for (const x of dist.values()) tv += Math.abs(x); tv /= 2;
-        const nSeen = c ? c.n : 0;
-        const lam = Math.min(1, Math.max(0, (tv - tv0) / tvs)) * ((nSeen + g.n / 2) / (nSeen + g.n / 2 + nC));
-        if (lam > 0) {
-          const u = st.pay.map((row) => row.reduce((s, p, j) => s + qm[j] * p, 0));
-          // best response among the moves Sound itself plays (share ≥ es), so exploiting never reaches for a card
-          // Sound rates as a mistake (a wrong weight, a cost it wouldn't pay)
-          // (against a player who looks random, pU ≥ 0.5, any move)
-          const floor = mem.pU >= 0.5 ? -1 : es;
-          let bi = -1; for (let i = 0; i < u.length; i++) if (st.probs[i] >= floor && (bi < 0 || u[i] > u[bi])) bi = i;
-          if (bi < 0) { bi = 0; for (let i = 1; i < u.length; i++) if (u[i] > u[bi]) bi = i; }
-          probs = st.probs.map((p, i) => (1 - lam) * p + (i === bi ? lam : 0));
-        }
+      // each hypothesis's model: its base reweighted by the state type ratio and the within-type class ratio
+      const modelOf = (h) => {
+        const rG = g.O.map((o, i) => (o + k) / (g.E[h][i] + k));
+        const r = c ? c.O.map((o, i) => (o + k * rG[i]) / (c.E[h][i] + k)) : rG;
+        const rC = (ck) => { const x = mem.cls.get(ck); return x ? (x.O + k) / (x.E[h] + k) : 1; };
+        const m = bases[h].map((q, j) => {
+          const b = st.opMoves[j], t = ETYPES.indexOf(b.type);
+          let w = q * (r[t] ?? 1);
+          if (useClass && t >= 0) w *= rC(classOf(cardOf(b))) / rG[t];
+          return w;
+        });
+        const z = m.reduce((s, x) => s + x, 0);
+        return z > 0 ? m.map((x) => x / z) : bases[h];
+      };
+      const pU = mem.pU;
+      const mQ = modelOf(0), mU = pU > 0.001 ? modelOf(1) : mQ;
+      const qm = mQ.map((x, j) => (1 - pU) * x + pU * mU[j]);
+      // distance from Q, over classes (types only in v1)
+      const dist = new Map();
+      st.opMoves.forEach((b, j) => { const key = useClass ? classOf(cardOf(b)) : b.type; dist.set(key, (dist.get(key) || 0) + qm[j] - st.Q[j]); });
+      let tv = 0; for (const x of dist.values()) tv += Math.abs(x); tv /= 2;
+      const nSeen = c ? c.n : 0;
+      const lam = Math.min(1, Math.max(0, (tv - tv0) / tvs)) * ((nSeen + g.n / 2) / (nSeen + g.n / 2 + nC));
+      if (lam > 0) {
+        const u = st.pay.map((row) => row.reduce((s, p, j) => s + qm[j] * p, 0));
+        // best response among the moves Sound itself plays (share ≥ es), so exploiting never reaches for a card
+        // Sound rates as a mistake; against a player who looks random (pU ≥ 0.5), any move
+        const floor = pU >= 0.5 ? -1 : es;
+        let bi = -1; for (let i = 0; i < u.length; i++) if (st.probs[i] >= floor && (bi < 0 || u[i] > u[bi])) bi = i;
+        if (bi < 0) { bi = 0; for (let i = 1; i < u.length; i++) if (u[i] > u[bi]) bi = i; }
+        probs = st.probs.map((p, i) => (1 - lam) * p + (i === bi ? lam : 0));
       }
     }
     return pickWeighted(st.moves, probs, R);
