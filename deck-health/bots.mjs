@@ -51,7 +51,7 @@ export function winChanceF(me, op) {
 export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
   return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
-    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv, noWall: opts.noWall };
+    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv, noWall: opts.noWall, noIcon: opts.noIcon };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -153,7 +153,9 @@ function momentumValue(v, a, b, cfg, ev) {
 function wallValue(v, a, b, cfg, ev) {
   const A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b, L = cfg.wallTrack || 2;
   const kw = ev.kw ?? cfg.kw ?? 0.03;
-  const r = clash(A, B, 0, 0, { token: true, heal: false }, v.myToken ? 0 : 1);
+  // position icons (3 Dec): read from the marker unless this bot ignores the track or the icons
+  const mk = cfg.icons && !ev.noWall && !ev.noIcon ? v.marker : null;
+  const r = clash(A, B, 0, 0, { token: true, heal: false }, v.myToken ? 0 : 1, mk);
   if (r.w === -3) return dodgeValue(v, A, B, cfg, ev, kw);
   const W = r.w === 0 ? A : B, meW = r.w === 0;
   const hx = W.x + (cfg.hitPlus || 0), wd = cfg.winDiscard ? 1 : 0; // 2 Dec: hit bonus; the winner's card used up
@@ -564,6 +566,16 @@ function makeBase(kind, opts = {}) {
         },
       };
     }
+    case 'rtype':
+      // 3 Dec: picks a type at random among the types in hand, then the card Sound would play within that type
+      // (Sound's mix renormalised inside the type). Measures what the type choice is worth among good play.
+      return { kind, ...sensible, choose: (v, R) => {
+        const st = sound2Strategy(v, R, opts);
+        const types = [...new Set(st.moves.map((m) => m.type))];
+        const t = types[Math.floor(R() * types.length)];
+        const pr = st.probs.map((p, i) => (st.moves[i].type === t ? p + 1e-9 : 0));
+        return pickWeighted(st.moves, pr, R);
+      } };
     case 'exploit':
       return { kind, ...sensible, choose: exploitChooser(opts), exploit: true };
     case 'cheat':
@@ -794,6 +806,7 @@ export function makeBot(kind, opts = {}) {
   for (const m of mods) { if (/^ek[\d.]+$/.test(m)) o.ek = +m.slice(2); if (/^tv[\d.]+$/.test(m)) o.tv0 = +m.slice(2); if (/^ts[\d.]+$/.test(m)) o.tvs = +m.slice(2); if (/^nc[\d.]+$/.test(m)) o.nc = +m.slice(2); if (/^es[\d.]+$/.test(m)) o.es = +m.slice(2); }
   if (mods.includes('etype')) o.etype = true; // exploiter v1: types only
   if (mods.includes('nounif')) o.nounif = true; // exploiter without the 'any card evenly' hypothesis
+  if (mods.includes('noicon')) o.noIcon = true; // ignores the position icons (3 Dec)
   const bot = makeBase(base, o);
   bot.kind = kind;
   // Momentum track: rules of thumb (random type; commit with room, play cheap when low), always cheapest, always dearest.

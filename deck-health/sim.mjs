@@ -4,7 +4,7 @@
 //   node deck-health/sim.mjs vs A B [-n 400]        (A against B, both seats; A's win rate)
 //   node deck-health/sim.mjs ladder [-n 400]        (every bot against sound)
 // Options: --noheal (Guard heal off), --bands 4,9 (rank cut-offs for +0/+1/+2)
-import { DECKS, TYPES, playGame, rng } from './engine.mjs';
+import { iconStats, DECKS, TYPES, playGame, rng } from './engine.mjs';
 import { makeBot } from './bots.mjs';
 
 const args = process.argv.slice(2);
@@ -33,6 +33,8 @@ cfg.burstOrder = opt('--burstorder', 'winner');
 // Momentum track (30 Nov): --momentum [--track 4] [--km 0.02 --bp 0.1 --kd 0.03]
 if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--track', 4); cfg.km = +opt('--km', 0.02); cfg.bp = +opt('--bp', 0.1); cfg.kd = +opt('--kd', 0.03); if (args.includes('--overshoot')) cfg.overshoot = true; if (opt('--tie')) cfg.tieRule = opt('--tie'); if (args.includes('--zones')) cfg.zones = true; if (args.includes('--stagger')) { cfg.stagger = true; if (opt('--stagcap') != null) cfg.stagCap = +opt('--stagcap'); if (opt('--sv') != null) cfg.sv = +opt('--sv'); cfg.stagMode = opt('--stagmode', 'bonus'); } if (opt('--strikeplus')) cfg.strikePlus = +opt('--strikeplus'); } // health (default) | threat
 // Wall track (1 Dec): --wall [--walltrack 2] [--wallcash owner] [--kw 0.03] [--plus G:1]
+// Position icons (3 Dec): --icons (decks i30_even / i30_all)
+if (args.includes('--icons')) cfg.icons = true;
 if (args.includes('--wall')) { cfg.wall = true; cfg.wallTrack = +opt('--walltrack', 2); if (opt('--wallcash')) cfg.wallCash = opt('--wallcash'); if (opt('--kw') != null) cfg.kw = +opt('--kw'); }
 // Meter (1 Dec, late): --meter none|loser|armour|both turns on card costs (paid on reveal: meter, then hand, then
 // deck) and sets where meter comes from; --metercap 3; --mv 0.5 (bots' value of a meter card)
@@ -478,6 +480,7 @@ if (cmd === 'mirror') {
 } else if (cmd === 'vs') {
   const r = vs(pos[1], pos[2], N, SEED);
   console.log(`${r.a}${FA ? ' (' + FA + ')' : ''} v ${r.b}${FB ? ' (' + FB + ')' : ''}: ${r.a} wins ${pct(r.win)} (±${ci(r.win, r.n)}), draws ${pct(r.draws)}, rounds ${r.rounds.toFixed(1)}, ${r.n} games; plays Strike/Throw/Armour — A ${r.mixA}, B ${r.mixB}${r.chs}`);
+  if (cfg.icons) { const I = iconStats, t = I.on + I.off; console.log(`  icon cards: ${t} plays, ${(100 * I.on / Math.max(1, t)).toFixed(0)}% in their spot; win ${(100 * I.onWin / Math.max(1, I.on)).toFixed(0)}% in spot, ${(100 * I.offWin / Math.max(1, I.off)).toFixed(0)}% out of spot`); }
 } else if (cmd === 'ladder') {
   const bots = (opt('--bots', 'random,thumb,half,blind,heavy,light')).split(',');
   for (const b of bots) {

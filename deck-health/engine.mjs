@@ -76,6 +76,18 @@ function meterDeckN(lean, j, c, h) {
     return [...Array(l ? j - 1 : j).fill([t, 1, 1, 0, null]), ...Array(c).fill([t, 2, 2, 0, null]), [t, 2, 3, 1, null], ...Array(l ? h + 1 : h).fill([t, 4, 3, 0, null]), [t, 1, 4, 3, null]];
   });
 }
+// Position icons (3 Dec): the 30-card meter deck with one icon card per type — Strike: a Haymaker 'press' (the
+// corner punish), Throw: a Cross 'back' (the escape grab), Armour: a Cross 'centre' (holding ground). 'i30_even'.
+// Variants: 'i30_all' — every Haymaker / Cross of that type carries the icon (2 a type).
+function iconDeck(all) {
+  const ic = { P: [4, 'press'], B: [2, 'back'], G: [2, 'centre'] };
+  return meterDeckN(null, 4, 2, 2).reduce((out, c) => {
+    const [t, r] = c, [ir, icon] = ic[t];
+    const done = out.filter((d) => d[0] === t && d[5]).length;
+    out.push(r === ir && c[3] === 0 && (all || done === 0) ? [...c.slice(0, 5), icon] : c);
+    return out;
+  }, []);
+}
 // Dodge (2 Dec): a card that avoids every attack. dodgeDeck: per type j Jabs, c Crosses, Special, h Haymakers, Super,
 // plus d Dodges in the deck (type 'D', no speed or hit, cost 0).
 function dodgeDeck(lean, j, c, h, d) {
@@ -93,6 +105,8 @@ for (const [nm, j, d] of [['dg30', 3, 3], ['dg33', 4, 3], ['dg32', 4, 2]]) {
   wdDecks[`${nm}_grappler`] = { tri: dodgeDeck('B', j, 2, 2, d) };
   wdDecks[`${nm}_striker`] = { tri: dodgeDeck('P', j, 2, 2, d) };
 }
+wdDecks.i30_even = { tri: iconDeck(false) };
+wdDecks.i30_all = { tri: iconDeck(true) };
 export const DECKS = {
   ...wdDecks,
   mc_even: { tri: meterDeck(null) },
@@ -208,7 +222,7 @@ export function makeDecklist(spec, cfg = {}) {
   const out = [];
   let id = 0;
   if (spec.tri) {
-    for (const [type, rank, x, cost, eff] of spec.tri) out.push({ id: id++, type, rank, x: x + (type === 'P' ? cfg.strikePlus || 0 : 0) + ((cfg.typePlus || {})[type] || 0), cost: cost || 0, eff: eff || null });
+    for (const [type, rank, x, cost, eff, icon] of spec.tri) out.push({ id: id++, type, rank, x: x + (type === 'P' ? cfg.strikePlus || 0 : 0) + ((cfg.typePlus || {})[type] || 0), cost: cost || 0, eff: eff || null, ...(icon ? { icon } : {}) });
     return out;
   }
   if (spec.cards) {
@@ -300,10 +314,18 @@ export function strike2Clash(a, b) {
   return { w, dmg, took, broken: hitBy, stunned, first, heal: [0, 0], strike: true };
 }
 
-export function clash(a, b, discA = 1, discB = 1, cfg = {}, tok) {
+// Position icons (3 Dec): a card with icon 'press' / 'back' / 'centre' becomes speed 5 (rank 0) while the marker is
+// on the opponent's side / on its owner's side / at the centre. mk: the marker from a's side (+ = a pressing);
+// null = icons off (also how a bot ignores them).
+export const ICON_RANK = 0;
+export function iconOn(icon, mk) { return icon === 'press' ? mk > 0 : icon === 'back' ? mk < 0 : icon === 'centre' ? mk === 0 : false; }
+const iconMove = (m, mk) => { const c = m.cards[0]; return c.icon && iconOn(c.icon, mk) ? { ...m, rank: Math.min(m.rank, ICON_RANK), iconOn: true } : m; };
+export const iconStats = { on: 0, off: 0, onWin: 0, offWin: 0, spotClashes: 0 };
+export function clash(a, b, discA = 1, discB = 1, cfg = {}, tok, mk = null) {
   if (cfg.strike2) return strike2Clash(a, b);
   if (cfg.strike) return strikeClash(a, b);
   a = asMove(a); b = asMove(b);
+  if (mk != null) { a = iconMove(a, mk); b = iconMove(b, -mk); }
   // Dodge (2 Dec): avoids every attack; no winner (w = -3). dodge[i]: player i dodged.
   if (a.type === 'D' || b.type === 'D') return { w: -3, dodge: [a.type === 'D', b.type === 'D'], dmg: [0, 0], heal: [0, 0] };
   const heal = cfg.heal !== false;
@@ -413,7 +435,8 @@ export function playGame(spec, bots, R, cfg = {}) {
     const boost = cfg.zones ? zoneBoost(g.marker) : null; // zone read before the reveal
     const shown = [...picks]; // cards as played (the log keeps these; the zone bonus is in res.boosted)
     if (cfg.momentum) mom = momentumPay(g, picks, cfg);
-    const res = clash(picks[0], picks[1], g.players[0].discard.length, g.players[1].discard.length, cfg, mom ? mom.tieTo : g.token);
+    const res = clash(picks[0], picks[1], g.players[0].discard.length, g.players[1].discard.length, cfg, mom ? mom.tieTo : g.token, cfg.icons ? g.marker : null);
+    if (cfg.icons) picks.forEach((m, i) => { const c = m.cards ? m.cards[0] : m; if (!c.icon) return; const on = iconOn(c.icon, i === 0 ? g.marker : -g.marker); iconStats[on ? 'on' : 'off']++; if (res.w === i) iconStats[on ? 'onWin' : 'offWin']++; });
     if (boost && res.w >= 0 && picks[res.w].type === boost[res.w]) { picks[res.w] = { ...picks[res.w], x: picks[res.w].x + 1 }; res.boosted = true; }
     if (mom) mom.boost = boost;
     if (res.tokenUsed && (!cfg.momentum || cfg.tieRule === 'token')) g.token = 1 - g.token;
