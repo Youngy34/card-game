@@ -1,0 +1,2 @@
+sound+nowall v sound: sound+nowall wins 42.5% (±4.0), draws 0.0%, rounds 12.6, 600 games; plays Strike/Throw/Armour — A 33% / 32% / 35%, B 38% / 29% / 33%
+  icon cards: 1969 plays, 53% in their spot; win 64% in spot, 42% out of spot

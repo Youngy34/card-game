@@ -1,0 +1,1 @@
+rtype v sound: rtype wins 48.2% (±4.0), draws 0.0%, rounds 12.5, 600 games; plays Strike/Throw/Armour — A 34% / 33% / 33%, B 37% / 28% / 35%

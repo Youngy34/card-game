@@ -1,0 +1,2 @@
+sound+noicon v sound: sound+noicon wins 44.2% (±4.0), draws 0.0%, rounds 12.4, 600 games; plays Strike/Throw/Armour — A 38% / 28% / 34%, B 37% / 31% / 33%
+  icon cards: 1934 plays, 51% in their spot; win 61% in spot, 42% out of spot
