@@ -171,6 +171,10 @@ export const V21_CARDS = [
   ['Brace', 'G', 4, 1, '', 2, 'Brace'], ['Block', 'G', 4, 1, '', 1], ['Parry', 'G', 3, 2, '', 2], ['Bulwark', 'G', 1, 3, '', 2], ['Counter', 'G', 3, 2, 'W', 2, null, 'G'], ['Unstoppable', 'G', 4, 4, 'GGW', 1],
 ];
 wdDecks.v21_30 = { v2: V21_CARDS };
+// v2.1 with Clinch reverted to the v2 Grip (Throw wins cash +1; internal buff name 'Clinch'), 2 copies + Shove (Mark, 23:44)
+export const V21C_CARDS = V21_CARDS.map((c) => (c[0] === 'Clinch' ? ['Clinch', 'B', 4, 1, '', 2, 'Clinch'] : c));
+wdDecks.v21c_30 = { v2: V21C_CARDS };
+wdDecks.v21c_30_plain_clinch = { v2: V21C_CARDS, plain: ['Clinch'] };
 for (const [k, nm] of Object.entries({ jab: 'Jab', clinch: 'Clinch', brace: 'Brace', rush: 'Rush', cgrab: 'Command Grab', counter: 'Counter' })) wdDecks[`v21_30_plain_${k}`] = { v2: V21_CARDS, plain: [nm] };
 // Can the meter pay this card's whole cost (no shortfall)?
 export function covers(card, meter) {
