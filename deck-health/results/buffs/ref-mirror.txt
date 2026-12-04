@@ -1,0 +1,3 @@
+sound v sound: sound wins 51.0% (±4.0), draws 0.0%, rounds 14.1, 600 games; plays Strike/Throw/Armour — A 37% / 30% / 33%, B 37% / 30% / 33%
+  Supers a game A 2.44, B 2.44; costed A 4.65, B 4.65; swing (5+) 22.7%; set-ups a game A 0.00 (used 0.00), B 0.00 (used 0.00); games with a reshuffle 98%
+  comebacks (behind on cards left after round 6, then won) 29.1% of 560; hands missing a type at the reveal 26.6%; swing by cards removed (one clash removes 5+ / 4+ from a player) 7.8% / 27.9%

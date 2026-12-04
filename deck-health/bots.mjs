@@ -1009,6 +1009,9 @@ export function makeBot(kind, opts = {}) {
   // as health; nobuff: values clashes as if no buffs or effects existed.
   for (const m of mods) { if (/^bv[\d.]+$/.test(m)) o.bv = +m.slice(2); if (/^cw[\d.]+$/.test(m)) o.cw = +m.slice(2); if (/^wm[\d.]+$/.test(m)) o.wm = +m.slice(2); }
   if (mods.includes('nobuff')) o.noBuff = true;
+  // alwayssup (4 Dec, evening): always a Super (cost 3+) when held and the meter covers it (Suplex and Bulwark counted);
+  // otherwise the base bot's choice. Separates Super timing from alwayscost's blind cost-1 plays.
+  if (mods.includes('alwayssup')) { const ch = bot.choose; bot.choose = (v, R) => { const m = v.myChargeCards || []; const pays = m.reduce((s, c) => s + (c.name === 'Bulwark' && !c.plain ? 2 : 1), 0); const c = v.hand.find((x) => (x.cost || 0) >= 3 && effCost(x, m) <= pays); return c || ch(v, R); }; }
   const randPay = base === 'random' || o.noBuff;
   bot.pay = (v, c, card, R) => payPick(v.myChargeCards, c, card, v.hand, randPay ? R : null);
   return bot;

@@ -1,0 +1,8 @@
+sound v sound (b30_plain_bulwark): sound wins 49.3% (±4.0), draws 0.0%, rounds 15.8, 600 games; plays Strike/Throw/Armour — A 38% / 29% / 32%, B 37% / 29% / 33%
+  Supers a game A 2.97, B 2.67; costed A 3.90, B 3.80; swing (5+) 9.8%; set-ups a game A 0.00 (used 0.00), B 0.00 (used 0.00); games with a reshuffle 100%
+  comebacks (behind on cards left after round 6, then won) 34.4% of 564; hands missing a type at the reveal 30.9%; swing by cards removed (one clash removes 5+ / 4+ from a player) 4.3% / 21.8%
+  buff cards in meter: 1.78 clashes, spent 50.3% / pushed 36.7% / end 12.9% (14109); every card: 1.72 clashes, spent 50.2% / pushed 35.4% / end 14.4%
+  by card: Jab 1.9/50.3%sp, Straight 1.7/53.4%sp, Clinch 1.8/50.3%sp, Haymaker 1.7/51.2%sp, Bulwark 1.3/63.7%sp, Parry 2.0/43.8%sp, Unstoppable 1.6/45.8%sp, Hip Toss 1.8/50.3%sp, Brace 2.3/34.3%sp, Giant Swing 1.5/46.9%sp, Rising Fury 1.6/46.4%sp, Suplex 1.9/46.3%sp, Command Grab 1.5/55.1%sp, Counter 1.4/58.0%sp, Rush 1.2/69.4%sp
+  Rush: 0.15 plays a player a game; count 0 / 1 / 2 / 3+: 43.0% / 49.5% / 7.5% / 0.0%; count 1+ 57.0%, 2+ 7.5%; wins when counting 40.6%
+  Command Grab: 0.53 plays a player a game; count 0 / 1 / 2 / 3+: 90.3% / 9.5% / 0.2% / 0.0%; count 1+ 9.7%, 2+ 0.2%; wins when counting 41.0%
+  fired a game: brace 2.10, bulwark2 0.99, cgrab 0.04, clinchCash 0.56, counter 0.14, haymakerPush 0.91, hipToss 4.58, jabSpeed 1.55, parry 0.46, parryFlip 0.26, rush 0.07, speedFlip 0.25, straightSpeed 0.95, suplex 1.12
