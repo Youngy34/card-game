@@ -131,6 +131,71 @@ for (const n of [24, 26, 27, 30]) {
   }
 }
 wdDecks.i30_all = { tri: iconDeck(true) };
+// ---- meter buffs (4 Dec, evening) ----------------------------------------------------------------
+// Named cards: [name, type, speed (higher = faster), hit, cost, copies]. Rank (lower = faster) = 5 - speed.
+// Buffs live on cards in meter; effects (Rush, Command Grab, Counter) fire when the card is played.
+// A plain card (spec.plain lists names) keeps its stats and loses its buff or effect.
+export const BUFF_CARDS = [
+  ['Jab', 'P', 4, 1, 0, 3], ['Straight', 'P', 3, 2, 0, 2], ['Haymaker', 'P', 1, 3, 0, 2], ['Rush', 'P', 3, 1, 0, 2], ['Rising Fury', 'P', 4, 4, 3, 1],
+  ['Clinch', 'B', 4, 1, 0, 3], ['Hip Toss', 'B', 3, 2, 0, 2], ['Suplex', 'B', 1, 3, 0, 1], ['Command Grab', 'B', 3, 2, 1, 3], ['Giant Swing', 'B', 4, 4, 3, 1],
+  ['Brace', 'G', 4, 1, 0, 3], ['Parry', 'G', 3, 2, 0, 2], ['Bulwark', 'G', 1, 3, 0, 2], ['Counter', 'G', 3, 2, 1, 2], ['Unstoppable', 'G', 4, 4, 3, 1],
+];
+export const PLAIN_KEYS = { jab: 'Jab', straight: 'Straight', haymaker: 'Haymaker', rush: 'Rush', clinch: 'Clinch', hiptoss: 'Hip Toss', suplex: 'Suplex', cgrab: 'Command Grab', brace: 'Brace', parry: 'Parry', bulwark: 'Bulwark', counter: 'Counter' };
+wdDecks.b30 = { named: BUFF_CARDS };
+for (const [k, nm] of Object.entries(PLAIN_KEYS)) wdDecks[`b30_plain_${k}`] = { named: BUFF_CARDS, plain: [nm] };
+export const BUFFS = new Set(['Jab', 'Straight', 'Haymaker', 'Clinch', 'Hip Toss', 'Suplex', 'Brace', 'Parry', 'Bulwark']);
+export const hasBuff = (c) => !c.plain && BUFFS.has(c.name);
+const EMPTY = new Set();
+export function buffsOf(meter) {
+  let s = null;
+  for (const c of meter) if (hasBuff(c)) (s ||= new Set()).add(c.name);
+  return s || EMPTY;
+}
+// Suplex: costed cards cost 1 less (minimum 1). Read from the meter at the reveal (before paying).
+export function effCost(card, meter) {
+  const c = card.cost || 0;
+  return c && buffsOf(meter).has('Suplex') ? Math.max(1, c - 1) : c;
+}
+// Speed buffs (rank - 2 = speed + 2): Jab in meter -> your Straights; Straight in meter -> your Strike Haymakers.
+export function buffRank(card, buffs) {
+  let r = card.rank;
+  if (card.name === 'Straight' && buffs.has('Jab')) r -= 2;
+  if (card.name === 'Haymaker' && card.type === 'P' && buffs.has('Straight')) r -= 2;
+  return r;
+}
+// Effects, counted on the meter after costs (copies count; a plain Jab is still a Jab for Rush).
+export function countBonus(card, meter, loserCard) {
+  if (card.plain) return 0;
+  if (card.name === 'Rush') return meter.filter((c) => c.name === 'Jab').length;
+  if (card.name === 'Command Grab') return meter.filter((c) => c.name === 'Command Grab').length;
+  if (card.name === 'Counter') return loserCard && (loserCard.cost || 0) > 0 ? 2 : 0;
+  return 0;
+}
+const paysTwo = (c) => c.name === 'Bulwark' && !c.plain;
+// Payment heuristic (shared by the engine's bots and the bots' clash values): to cover cost c from meter,
+//  1. a Bulwark first when c >= 2 (it pays 2);
+//  2. then the cards whose loss hurts least: no buff, or a duplicate of a buff, before a buff; a combo copy (a
+//     Command Grab while holding or playing one, a Jab while holding or playing Rush) last; oldest first on ties.
+// R given: random cards instead (random and nobuff bots). Returns { paid, short }.
+export function payPick(meter, c, played, hand, R) {
+  const left = meter.map((card, i) => ({ card, i }));
+  const paid = [];
+  let need = c;
+  if (R) {
+    while (need > 0 && left.length) { const o = left.splice(Math.floor(R() * left.length), 1)[0]; paid.push(o.card); need -= paysTwo(o.card) ? 2 : 1; }
+    return { paid, short: Math.max(0, need) };
+  }
+  // combo copies: for the finisher being played now (4: always kept first), for one held in hand (2)
+  const fin = (nm) => (played && played.name === nm && !played.plain ? 4 : hand && hand.some((x) => x.name === nm && !x.plain) ? 2 : 0);
+  const kCG = fin('Command Grab'), kRush = fin('Rush');
+  const newest = new Map();
+  meter.forEach((x, i) => { if (hasBuff(x)) newest.set(x.name, i); });
+  const score = ({ card, i }) => (card.name === 'Command Grab' ? kCG : 0) + (card.name === 'Jab' ? kRush : 0) + (hasBuff(card) && newest.get(card.name) === i ? 1 : 0) + 0.01 * i;
+  if (need >= 2) { const k = left.findIndex((o) => paysTwo(o.card)); if (k >= 0) { paid.push(left.splice(k, 1)[0].card); need -= 2; } }
+  left.sort((a, b) => score(a) - score(b));
+  while (need > 0 && left.length) { const o = left.shift(); paid.push(o.card); need -= paysTwo(o.card) ? 2 : 1; }
+  return { paid, short: Math.max(0, need) };
+}
 export const DECKS = {
   ...wdDecks,
   mc_even: { tri: meterDeck(null) },
@@ -245,6 +310,12 @@ export const DECKS = {
 export function makeDecklist(spec, cfg = {}) {
   const out = [];
   let id = 0;
+  if (spec.named) {
+    const plain = new Set(spec.plain || []);
+    for (const [name, type, speed, x, cost, n] of spec.named)
+      for (let k = 0; k < n; k++) out.push({ id: id++, name, type, rank: 5 - speed, x, cost, eff: null, ...(plain.has(name) ? { plain: true } : {}) });
+    return out;
+  }
   if (spec.tri) {
     for (const [type, rank, x, cost, eff, icon, setup] of spec.tri) out.push({ id: id++, type, rank, x: x + (type === 'P' ? cfg.strikePlus || 0 : 0) + ((cfg.typePlus || {})[type] || 0), cost: cost || 0, eff: eff || null, ...(icon ? { icon } : {}), ...(setup ? { setup } : {}) });
     return out;
@@ -388,7 +459,7 @@ export function newGame(spec, R, cfg = {}) {
   });
   return { players, spec, cfg, handSize: hand, round: 0, decklist: makeDecklist(specs[0], cfg),
     decklists: specs.map((sp) => makeDecklist(sp, cfg)), token: R() < 0.5 ? 0 : 1,
-    marker: cfg.startMarker || 0, burnt: [0, 0], knocked: [0, 0], lastLoser: null };
+    marker: cfg.startMarker || 0, burnt: [0, 0], knocked: [0, 0], lastLoser: null, fired: cfg.meterAll ? {} : null };
 }
 
 // What player i can see.
@@ -446,12 +517,16 @@ export function playGame(spec, bots, R, cfg = {}) {
         const f = log[log.length - 1].res.first;
         if (f === 0 || f === 1) winner = f;
       }
+      closeMeters(g);
       return { winner, rounds: g.round, log, g };
     }
     g.players.forEach((p, i) => {
-      for (let k = 0; k < need[i]; k++) {
+      // meter buffs (4 Dec): Hip Toss in meter — draw up to 6 (you're only out if you can't reach 5)
+      const extra = cfg.meterAll && buffsOf(p.charge).has('Hip Toss') ? 1 : 0;
+      for (let k = 0; k < need[i] + extra; k++) {
         if (!p.deck.length && cfg.piles && p.recyc.length) { p.deck = shuffle(p.recyc, R); p.recyc = []; p.reshuffles++; } // piles: the discard becomes the deck
-        if (p.deck.length) p.hand.push(p.deck.pop());
+        if (k >= need[i] && !p.deck.length) break;
+        if (p.deck.length) { p.hand.push(p.deck.pop()); if (k >= need[i]) g.fired && (g.fired.hipToss = (g.fired.hipToss || 0) + 1); }
         else { p.hand.push(p.stag.pop()); p.stagDrawn = (p.stagDrawn || 0) + 1; }
       }
     });
@@ -462,6 +537,13 @@ export function playGame(spec, bots, R, cfg = {}) {
     const H0 = g.players.map(health);
     const picks = [asMove(bots[0].choose(views[0], R)), asMove(bots[1].choose(views[1], R))];
     g.players.forEach((p, i) => { p.played.push(picks[i].type); (p.playedCards ||= []).push(picks[i].cards ? picks[i].cards[0] : picks[i]); });
+    if (cfg.meterAll) {
+      const entry = { H0, T0: g.players.map((p, i) => H0[i] + p.charge.length), round: g.round, picks: picks.slice(), hands: views.map((v) => v.hand), wallBefore: g.marker, missing,
+        opKnownCount: views.map((v) => v.opKnown.length), deckBefore: g.players.map((p) => p.deck.length + p.recyc.length) };
+      resolveMeterAll(g, bots, picks, entry, R, cfg);
+      log.push(entry);
+      continue;
+    }
     let mom = null;
     const entry0Feint = [false, false];
     const boost = cfg.zones ? zoneBoost(g.marker) : null; // zone read before the reveal
@@ -476,6 +558,7 @@ export function playGame(spec, bots, R, cfg = {}) {
     if (res.tokenUsed && (!cfg.momentum || cfg.tieRule === 'token')) g.token = 1 - g.token;
     const entry = {
       H0,
+      T0: cfg.piles ? g.players.map((p, i) => H0[i] + p.charge.length) : null, // cards left incl. meter (comebacks, 4 Dec)
       round: g.round,
       picks: shown,
       hands: views.map((v) => v.hand),
@@ -597,6 +680,7 @@ export function playGame(spec, bots, R, cfg = {}) {
     }
     log.push(entry);
   }
+  closeMeters(g);
   return { winner: -1, rounds: g.round, log, g, capped: true };
 }
 
@@ -806,6 +890,100 @@ function staggerAfter(g, picks, res, entry, cfg) {
   entry.stag = s;
 }
 
+// ---- meter buffs (4 Dec, evening): --meter all ------------------------------------------------------
+// Costs on reveal (Suplex discount and Bulwark's pay-2 on the meter at the reveal; the player picks the cards, which
+// go to the discard; the shortfall is removed from hand, then deck, then discard). Then buffs read the meter after
+// paying: speed buffs, Parry (exact ties; both or neither -> the token, which passes), count effects, Brace (the hit
+// 1 fewer, minimum 0), Haymaker (Strike wins push 2), Clinch (Throw wins cash +1). Both played cards then join their
+// meters (cap; the oldest to the discard). Meter isn't health. Buff life is logged per meter card (p.mlog).
+function removeN(g, i, n, bots, R) {
+  const P = g.players[i], nh = Math.min(n, P.hand.length);
+  if (nh > 0) {
+    const ds = bots[i].discard(view(g, i), nh, R);
+    if (ds.length !== nh) throw new Error('bad discard count');
+    for (const d of ds) { const k = P.hand.findIndex((c) => c.id === d.id); if (k < 0) throw new Error('discard not in hand'); P.hand.splice(k, 1); P.known.delete(d.id); P.discard.push(d); }
+  }
+  let k = nh;
+  for (; k < n && (P.deck.length || P.recyc.length); k++) P.discard.push(P.deck.length ? P.deck.pop() : P.recyc.pop());
+  return k;
+}
+const fire = (g, k, n = 1) => { g.fired[k] = (g.fired[k] || 0) + n; };
+function meterLeave(g, P, c, how) {
+  const e = P.minfo.get(c.id);
+  if (!e) return;
+  P.minfo.delete(c.id);
+  // active clashes: spent on reveal in round r -> not active that round; pushed out after round r -> active through r
+  const active = how === 'spent' ? g.round - e.in - 1 : g.round - e.in;
+  P.mlog.push({ name: c.name, buff: hasBuff(c), active, how });
+}
+export function closeMeters(g) {
+  if (!g.cfg.meterAll) return;
+  for (const P of g.players) for (const c of P.charge) meterLeave(g, P, c, 'end');
+}
+function resolveMeterAll(g, bots, picks, entry, R, cfg) {
+  const P = g.players, cards = picks.map((m) => (m.cards ? m.cards[0] : m)), cap = cfg.meterCap ?? 3;
+  P.forEach((p, i) => { p.hand = p.hand.filter((c) => c.id !== cards[i].id); p.known.delete(cards[i].id); p.minfo ||= new Map(); p.mlog ||= []; });
+  entry.meterBefore = P.map((p) => p.charge.length);
+  entry.meterCards = P.map((p) => p.charge.slice());
+  entry.cost = [0, 0]; entry.paidMeter = [0, 0]; entry.paidHealth = [0, 0];
+  // 1. costs
+  for (let i = 0; i < 2; i++) {
+    const p = P[i], printed = cards[i].cost || 0;
+    if (!printed) continue;
+    const c = effCost(cards[i], p.charge);
+    if (c < printed) fire(g, 'suplex');
+    const pk = bots[i].pay ? bots[i].pay(view(g, i), c, cards[i], R) : payPick(p.charge, c, cards[i], p.hand);
+    for (const x of pk.paid) {
+      const k = p.charge.findIndex((m) => m.id === x.id);
+      if (k < 0) throw new Error('paid card not in meter');
+      p.charge.splice(k, 1); p.recyc.push(x); meterLeave(g, p, x, 'spent');
+      if (x.name === 'Bulwark' && !x.plain && c >= 2) fire(g, 'bulwark2');
+    }
+    const covered = pk.paid.reduce((s, x) => s + (x.name === 'Bulwark' && !x.plain ? 2 : 1), 0);
+    const short = Math.max(0, c - covered);
+    if (short) removeN(g, i, short, bots, R);
+    entry.cost[i] = c; entry.paidMeter[i] = pk.paid.length; entry.paidHealth[i] = short;
+  }
+  // 2. the clash, on the buffs left after paying
+  const bf = P.map((p) => buffsOf(p.charge));
+  const rk = cards.map((c, i) => buffRank(c, bf[i]));
+  cards.forEach((c, i) => { if (rk[i] !== c.rank) fire(g, c.name === 'Straight' ? 'jabSpeed' : 'straightSpeed'); });
+  let w, tokenUsed = false, parry = false;
+  if (cards[0].type !== cards[1].type) w = BEATS[cards[0].type] === cards[1].type ? 0 : 1;
+  else if (rk[0] !== rk[1]) {
+    w = rk[0] < rk[1] ? 0 : 1;
+    if ((cards[0].rank < cards[1].rank ? 0 : cards[0].rank > cards[1].rank ? 1 : -1) !== w) fire(g, 'speedFlip'); // a speed buff changed the result
+  } else {
+    const pa = bf.map((b) => b.has('Parry'));
+    if (pa[0] !== pa[1]) { w = pa[0] ? 0 : 1; parry = true; fire(g, 'parry'); if (w !== g.token) fire(g, 'parryFlip'); }
+    else { w = g.token; tokenUsed = true; g.token = 1 - g.token; }
+  }
+  const l = 1 - w, Wc = cards[w], Lc = cards[l];
+  // 3. the hit: +x, count effects, Brace
+  const bonus = countBonus(Wc, P[w].charge, Lc);
+  let hit = Wc.x + bonus;
+  if (bonus && !Wc.plain) fire(g, Wc.name === 'Rush' ? 'rush' : Wc.name === 'Command Grab' ? 'cgrab' : 'counter');
+  const braced = bf[l].has('Brace') && hit > 0;
+  if (braced) { hit--; fire(g, 'brace'); }
+  // combos: the count on each played finisher (win or lose), for the stats
+  entry.combo = cards.map((c, i) => (!c.plain && (c.name === 'Rush' || c.name === 'Command Grab') ? { name: c.name, n: countBonus(c, P[i].charge, null), won: i === w } : null));
+  const took = removeN(g, l, hit, bots, R);
+  // 4. the wall
+  entry.pushN = Wc.type === 'P' && bf[w].has('Haymaker') ? 2 : 1;
+  entry.cashPlus = Wc.type === 'B' && bf[w].has('Clinch') ? 1 : 0;
+  if (entry.pushN === 2) fire(g, 'haymakerPush');
+  if (entry.cashPlus) fire(g, 'clinchCash');
+  const res = { w, tokenUsed, parry, dmg: w === 0 ? [0, hit] : [hit, 0], heal: [0, 0], hit, bonus, braced };
+  entry.res = res; entry.dmg = took;
+  wallAfter(g, picks, res, entry, cfg, bots, R);
+  // 5. both played cards join their meters
+  P.forEach((p, i) => {
+    p.charge.push(cards[i]); p.minfo.set(cards[i].id, { in: g.round });
+    while (p.charge.length > cap) { const o = p.charge.shift(); p.recyc.push(o); meterLeave(g, p, o, 'pushed'); }
+  });
+  entry.charge = P.map((p) => p.charge.length);
+}
+
 // Piles (4 Dec): a set-up card goes face up to its owner's effects area (one slot; an unused one goes to the discard).
 function loadSetup(P, c) { if (P.effect) P.recyc.push(P.effect); P.effect = c; P.setups++; }
 
@@ -851,15 +1029,17 @@ function wallAfter(g, picks, res, entry, cfg, bots, R) {
     const m = g.marker + dir;
     if (m > L) { hurt[1]++; s.splat = 1; g.marker = L; } else if (m < -L) { hurt[0]++; s.splat = 0; g.marker = -L; } else g.marker = m;
   };
-  if (t === 'P') push(toward(l));
+  // meter buffs (4 Dec): Haymaker in meter — a Strike win pushes 2 (one splat at most); Clinch — a Throw win cashes +1
+  if (t === 'P') push((entry.pushN || 1) * toward(l));
   if (t === 'G') { push(toward(w)); if (s.splat === w) s.self = true; }
   if (t === 'B') {
     const onLoser = Math.sign(g.marker) === toward(l);
-    const cash = cfg.wallCash === 'owner' ? (onLoser ? Math.abs(g.marker) : 0) : Math.abs(g.marker);
+    const cash = (cfg.wallCash === 'owner' ? (onLoser ? Math.abs(g.marker) : 0) : Math.abs(g.marker)) + (entry.cashPlus || 0);
     if (cash) { hurt[l] += cash; s.cash = cash; g.marker = 0; } else if (cfg.wallCash !== 'owner') g.marker = 0;
   }
   for (let i = 0; i < 2; i++) {
     const o = hurt[i]; if (!o) continue;
+    if (cfg.meterAll) { removeN(g, i, o, bots, R); continue; } // deck, then the discard (piles)
     const P = g.players[i], nh = Math.min(o, P.hand.length);
     if (nh > 0) {
       const ds = bots[i].discard(view(g, i), nh, R);

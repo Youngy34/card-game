@@ -12,7 +12,7 @@
 //           Break its heaviest, Guard any. Sound discards. No reading.
 //  heavy / light — always the heaviest / lightest card (lazy). Sound discards.
 //  random — random card, random discards, random heal.
-import { TYPES, clash, movesOf, single, playable, zoneBoost } from './engine.mjs';
+import { TYPES, BEATS, clash, movesOf, single, playable, zoneBoost, buffsOf, effCost, buffRank, countBonus, payPick } from './engine.mjs';
 
 // ---- win-chance table over deck counts (health) -------------------------------------------
 const DIST = [
@@ -51,7 +51,8 @@ export function winChanceF(me, op) {
 export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
   return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
-    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv, noWall: opts.noWall, noIcon: opts.noIcon, su: opts.su };
+    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv, noWall: opts.noWall, noIcon: opts.noIcon, su: opts.su,
+    bv: opts.bv, cw: opts.cw, wm: opts.wm, noBuff: opts.noBuff };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -150,7 +151,97 @@ function momentumValue(v, a, b, cfg, ev) {
 }
 // Wall track (1 Dec): value of a clash for me. v.marker: + = towards the opponent's wall. Position is valued at
 // kw per step towards their wall (a wall threat), on top of the health-based win chance.
+// ---- meter buffs (4 Dec, evening): clash value under --meter all ------------------------------------
+// Both players' buffs are public (meters are face up). For each side: pay the cost with the payment heuristic, read
+// the buffs left, resolve speed / Parry / token, the hit (+x, count effects, Brace), the wall (push 2, cash +1), then
+// both cards join the meters. Health = deck + discard + meter × wm (meter cycles: a card spent now is a card not
+// returned later, so mid-game it's worth a card; the immediate out-check uses deck + discard only). The meter state is
+// valued on top: bv a distinct buff, plus combo potential cw a counted copy for a finisher in hand (theirs: weighted by
+// the chance they hold one). nobuff (ev.noBuff): values everything as if no buffs or effects existed.
+function finisherOdds(v) {
+  const gone = new Set([...v.opDiscard, ...(v.opChargeCards || [])].map((c) => c.id));
+  const pool = (v.opDecklist || v.decklist).filter((c) => !gone.has(c.id));
+  const N = Math.max(1, pool.length), h = v.opHandSize;
+  const p = (nm) => { const u = pool.filter((c) => c.name === nm && !c.plain).length; return u ? 1 - Math.pow(1 - u / N, h) : 0; };
+  return { cg: p('Command Grab'), rush: p('Rush') };
+}
+function buffSide(v, me, card, ev) {
+  const cache = (v._bc ||= new Map());
+  const key = (me ? 'm' : 'o') + card.name + (card.plain ? 'p' : '') + (ev.noBuff ? 'n' : '');
+  let s = cache.get(key);
+  if (s) return s;
+  const meter = (me ? v.myChargeCards : v.opChargeCards) || [];
+  if (ev.noBuff) {
+    const c = card.cost || 0, n = Math.min(c, meter.length);
+    s = { short: c - n, paidN: n, after: meter.slice(n), buffs: buffsOf([]), rank: card.rank };
+  } else {
+    const c = effCost(card, meter);
+    const hand = me ? v.hand.filter((h) => h.id !== card.id) : null;
+    const { paid, short } = c ? payPick(meter, c, card, hand) : { paid: [], short: 0 };
+    const ids = new Set(paid.map((x) => x.id));
+    const after = paid.length ? meter.filter((m) => !ids.has(m.id)) : meter;
+    const buffs = buffsOf(after);
+    s = { short, paidN: paid.length, after, buffs, rank: buffRank(card, buffs), hand };
+  }
+  cache.set(key, s);
+  return s;
+}
+function meterWorth(after, hand, odds, ev, cfg) {
+  if (ev.noBuff) return 0;
+  const bv = ev.bv ?? cfg.bv ?? 0.2, cw = ev.cw ?? cfg.cw ?? 0.3;
+  let val = bv * buffsOf(after).size;
+  const nCG = after.filter((c) => c.name === 'Command Grab').length, nJ = after.filter((c) => c.name === 'Jab').length;
+  if (hand) {
+    let best = 0;
+    if (nCG && hand.some((c) => c.name === 'Command Grab' && !c.plain)) best = nCG;
+    if (nJ && hand.some((c) => c.name === 'Rush' && !c.plain)) best = Math.max(best, nJ);
+    val += cw * best;
+  } else if (odds) val += cw * Math.max(odds.cg * nCG, odds.rush * nJ);
+  return val;
+}
+function buffValue(v, a, b, cfg, ev) {
+  const A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b;
+  const L = cfg.wallTrack || 2, cap = cfg.meterCap ?? 3, kw = ev.kw ?? cfg.kw ?? 0.03, wm = ev.wm ?? cfg.wm ?? 1;
+  const S = [buffSide(v, true, A, ev), buffSide(v, false, B, ev)];
+  let w;
+  if (A.type !== B.type) w = BEATS[A.type] === B.type ? 0 : 1;
+  else if (S[0].rank !== S[1].rank) w = S[0].rank < S[1].rank ? 0 : 1;
+  else {
+    const p0 = S[0].buffs.has('Parry'), p1 = S[1].buffs.has('Parry');
+    w = p0 !== p1 ? (p0 ? 0 : 1) : v.myToken ? 0 : 1;
+  }
+  const meW = w === 0, Wc = meW ? A : B, Lc = meW ? B : A, sw = S[w], sl = S[1 - w];
+  let hit = Wc.x + (ev.noBuff ? 0 : countBonus(Wc, sw.after, Lc));
+  if (sl.buffs.has('Brace') && hit > 0) hit--;
+  let myLoss = 1 + S[0].short - S[0].paidN + (meW ? 0 : hit), opLoss = 1 + S[1].short - S[1].paidN + (meW ? hit : 0);
+  // the wall (v.marker + = towards their wall)
+  let m = v.marker;
+  if (Wc.type === 'P') {
+    m += (sw.buffs.has('Haymaker') ? 2 : 1) * (meW ? 1 : -1);
+    if (m > L) { opLoss++; m = L; } else if (m < -L) { myLoss++; m = -L; }
+  } else if (Wc.type === 'G') {
+    m += meW ? -1 : 1;
+    if (m > L) { opLoss++; m = L; } else if (m < -L) { myLoss++; m = -L; }
+  } else {
+    const cash = Math.abs(m) + (sw.buffs.has('Clinch') ? 1 : 0);
+    if (meW) opLoss += cash; else myLoss += cash;
+    m = 0;
+  }
+  // both cards join the meters; overflow returns to the discard
+  const myAfter = S[0].after.length >= cap ? [...S[0].after.slice(S[0].after.length - cap + 1), A] : [...S[0].after, A];
+  const opAfter = S[1].after.length >= cap ? [...S[1].after.slice(S[1].after.length - cap + 1), B] : [...S[1].after, B];
+  myLoss -= S[0].after.length + 1 - myAfter.length; opLoss -= S[1].after.length + 1 - opAfter.length;
+  const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
+  if (meOut && opOut) return cfg.lastWinner ? (meW ? 1 : -1) : 0;
+  if (opOut) return 1;
+  if (meOut) return -1;
+  const odds = ev.noBuff ? null : (v._fo ||= finisherOdds(v));
+  const myH = v.myDeck - myLoss + wm * myAfter.length + meterWorth(myAfter, S[0].hand || v.hand, null, ev, cfg);
+  const opH = v.opDeck - opLoss + wm * opAfter.length + meterWorth(opAfter, null, odds, ev, cfg);
+  return 2 * winChanceF(myH, opH) - 1 + kw * m;
+}
 function wallValue(v, a, b, cfg, ev) {
+  if (cfg.meterAll) return buffValue(v, a, b, cfg, ev);
   let A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b;
   const L = cfg.wallTrack || 2;
   // piles (4 Dec): a loaded Feint makes this card speed +2 (public, both sides)
@@ -913,5 +1004,12 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('alwayssetup')) { const ch = bot.choose; bot.choose = (v, R) => { const c = v.hand.filter((x) => x.setup); return c.length && !v.myEffect ? c[0] : ch(v, R); }; }
   if (mods.includes('nocost')) { const ch = bot.choose; bot.choose = (v, R) => { const f = v.hand.filter((c) => !c.cost); return f.length && f.length < v.hand.length ? ch({ ...v, hand: f }, R) : ch(v, R); }; }
   if (mods.includes('alwayscost')) { const ch = bot.choose; bot.choose = (v, R) => { const c = v.hand.filter((x) => x.cost && x.cost <= (v.myCharge || 0)).sort((a, b) => b.cost - a.cost); return c.length ? c[0] : ch(v, R); }; }
+  // meter buffs (4 Dec, evening): payment — the heuristic (payPick); random and nobuff pay with random meter cards.
+  // bvX: value of a distinct buff in meter (cards of health); cwX: combo potential per counted copy; wmX: a meter card
+  // as health; nobuff: values clashes as if no buffs or effects existed.
+  for (const m of mods) { if (/^bv[\d.]+$/.test(m)) o.bv = +m.slice(2); if (/^cw[\d.]+$/.test(m)) o.cw = +m.slice(2); if (/^wm[\d.]+$/.test(m)) o.wm = +m.slice(2); }
+  if (mods.includes('nobuff')) o.noBuff = true;
+  const randPay = base === 'random' || o.noBuff;
+  bot.pay = (v, c, card, R) => payPick(v.myChargeCards, c, card, v.hand, randPay ? R : null);
   return bot;
 }

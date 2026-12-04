@@ -4,7 +4,7 @@
 //   node deck-health/sim.mjs vs A B [-n 400]        (A against B, both seats; A's win rate)
 //   node deck-health/sim.mjs ladder [-n 400]        (every bot against sound)
 // Options: --noheal (Guard heal off), --bands 4,9 (rank cut-offs for +0/+1/+2)
-import { iconStats, DECKS, TYPES, playGame, rng } from './engine.mjs';
+import { iconStats, DECKS, TYPES, BUFFS, playGame, rng } from './engine.mjs';
 import { makeBot } from './bots.mjs';
 
 const args = process.argv.slice(2);
@@ -42,6 +42,9 @@ if (args.includes('--wall')) { cfg.wall = true; cfg.wallTrack = +opt('--walltrac
 // Meter (1 Dec, late): --meter none|loser|armour|both turns on card costs (paid on reveal: meter, then hand, then
 // deck) and sets where meter comes from; --metercap 3; --mv 0.5 (bots' value of a meter card)
 if (opt('--meter')) { const m = opt('--meter'); cfg.costs = true; cfg.meterLoser = m === 'loser' || m === 'both'; cfg.meterArmour = m === 'armour' || m === 'both'; cfg.meterCap = +opt('--metercap', 3); if (opt('--mv') != null) cfg.mv = +opt('--mv'); }
+// Meter buffs (4 Dec, evening): --meter all — both played cards go to meter; buffs active while in meter (deck b30).
+// --bv 0.2 (bots' value of a distinct buff), --cw 0.3 (combo potential per counted copy), --wm 1 (a meter card as health)
+if (opt('--meter') === 'all') { cfg.meterAll = true; if (opt('--bv') != null) cfg.bv = +opt('--bv'); if (opt('--cw') != null) cfg.cw = +opt('--cw'); if (opt('--wm') != null) cfg.wm = +opt('--wm'); }
 // Winner discards (2 Dec): --windiscard (the winner's card is used up too) --hitplus N (every hit +N)
 // --lastwinner (if both are out, the last clash's winner wins)
 if (args.includes('--windiscard')) cfg.winDiscard = true;
@@ -115,10 +118,41 @@ function vs(a, b, n, seed) {
     pstats = `\n  Supers a game A ${f(S[0].sup)}, B ${f(S[1].sup)}; costed A ${f(S[0].cost)}, B ${f(S[1].cost)}; swing (5+) ${(100 * big / Math.max(1, clashes)).toFixed(1)}%` +
       (cfg.piles ? `; set-ups a game A ${f(S[0].set)} (used ${f(S[0].used)}), B ${f(S[1].set)} (used ${f(S[1].used)}); games with a reshuffle ${(100 * resh / tot).toFixed(0)}%` : '');
   }
+  if (cfg.costs && cfg.piles) pstats += '\n' + buffStats([[g0, 0], [g1, 1]], tot);
   const chs = cfg.keep && cfg.bank !== 'none' && cfg.superPrice ? `; banks a game A ${(ch[0].banks / tot).toFixed(2)}, B ${(ch[1].banks / tot).toFixed(2)}; Supers A ${(ch[0].supers / tot).toFixed(2)}, B ${(ch[1].supers / tot).toFixed(2)}${cfg.burstPrice ? `; Bursts A ${((ch[0].bursts || 0) / tot).toFixed(2)}, B ${((ch[1].bursts || 0) / tot).toFixed(2)}` : ''}` : '';
   return { chs: chs + pstats, a, b, win: (w + d / 2) / tot, draws: d / tot, rounds: rounds / tot, n: tot, mixA: mix(tp[0]), mixB: mix(tp[1]) };
 }
 
+// Meter-buff stats (4 Dec, evening). sets: [[games, side of seat 0]]. Comebacks: after round 6, the player with
+// more cards removed (fewer left in deck + hand + discard + meter) went on to win. Hands missing a type at the reveal.
+// With --meter all: buff life in meter (clashes active; spent / pushed out / still there at the end), count effects
+// on Rush and Command Grab, and how often each buff or effect changed something.
+function buffStats(sets, tot) {
+  let behind = 0, comeback = 0, miss = 0, handsN = 0, rcl = 0, r5 = 0, r4 = 0;
+  const life = {}, combo = { Rush: [0, 0, 0, 0, 0], 'Command Grab': [0, 0, 0, 0, 0] }, comboWin = { Rush: [0, 0], 'Command Grab': [0, 0] }, fired = {};
+  let rounds = 0;
+  for (const [gs] of sets) for (const g of gs) {
+    rounds += g.rounds;
+    const e7 = g.log[6];
+    if (e7 && e7.T0 && g.winner >= 0 && e7.T0[0] !== e7.T0[1]) { behind++; const b = e7.T0[0] < e7.T0[1] ? 0 : 1; if (g.winner === b) comeback++; }
+    for (const e of g.log) for (let i = 0; i < 2; i++) { handsN++; if (e.missing && e.missing[i] > 0) miss++; }
+    for (let k = 0; k + 1 < g.log.length; k++) { const a = g.log[k].T0, b = g.log[k + 1].T0; if (!a || !b) continue; rcl++; const d = Math.max(a[0] - b[0], a[1] - b[1]); if (d >= 5) r5++; if (d >= 4) r4++; }
+    if (!cfg.meterAll) continue;
+    for (const e of g.log) for (const c of e.combo || []) if (c) { combo[c.name][Math.min(3, c.n)]++; combo[c.name][4]++; if (c.n >= 1) { comboWin[c.name][1]++; if (c.won) comboWin[c.name][0]++; } }
+    for (const p of g.g.players) for (const r of p.mlog || []) { const x = (life[r.name] ||= { n: 0, act: 0, spent: 0, pushed: 0, end: 0 }); x.n++; x.act += r.active; x[r.how]++; }
+    for (const [k, n] of Object.entries(g.g.fired || {})) fired[k] = (fired[k] || 0) + n;
+  }
+  const out = [`  comebacks (behind on cards left after round 6, then won) ${pct(comeback / Math.max(1, behind))} of ${behind}; hands missing a type at the reveal ${pct(miss / Math.max(1, handsN))}; swing by cards removed (one clash removes 5+ / 4+ from a player) ${pct(r5 / Math.max(1, rcl))} / ${pct(r4 / Math.max(1, rcl))}`];
+  if (!cfg.meterAll) return out.join('\n');
+  const bufN = Object.entries(life).filter(([nm]) => BUFFS.has(nm));
+  const agg = bufN.reduce((s, [, x]) => ({ n: s.n + x.n, act: s.act + x.act, spent: s.spent + x.spent, pushed: s.pushed + x.pushed, end: s.end + x.end }), { n: 0, act: 0, spent: 0, pushed: 0, end: 0 });
+  const lf = (x) => `${(x.act / x.n).toFixed(2)} clashes, spent ${pct(x.spent / x.n)} / pushed ${pct(x.pushed / x.n)} / end ${pct(x.end / x.n)}`;
+  out.push(`  buff cards in meter: ${lf(agg)} (${agg.n}); every card: ${lf(Object.values(life).reduce((s, x) => ({ n: s.n + x.n, act: s.act + x.act, spent: s.spent + x.spent, pushed: s.pushed + x.pushed, end: s.end + x.end }), { n: 0, act: 0, spent: 0, pushed: 0, end: 0 }))}`);
+  out.push(`  by card: ${Object.entries(life).sort((a, b) => b[1].n - a[1].n).map(([nm, x]) => `${nm} ${(x.act / x.n).toFixed(1)}/${pct(x.spent / x.n)}sp`).join(', ')}`);
+  for (const nm of ['Rush', 'Command Grab']) { const c = combo[nm]; out.push(`  ${nm}: ${(c[4] / tot / 2).toFixed(2)} plays a player a game; count 0 / 1 / 2 / 3+: ${[0, 1, 2, 3].map((k) => pct(c[k] / Math.max(1, c[4]))).join(' / ')}; count 1+ ${pct((c[1] + c[2] + c[3]) / Math.max(1, c[4]))}, 2+ ${pct((c[2] + c[3]) / Math.max(1, c[4]))}; wins when counting ${pct(comboWin[nm][0] / Math.max(1, comboWin[nm][1]))}`); }
+  out.push(`  fired a game: ${Object.entries(fired).sort().map(([k, n]) => `${k} ${(n / tot).toFixed(2)}`).join(', ')}`);
+  return out.join('\n');
+}
 function mirrorStats(kind, n, seed) {
   let games;
   if (FA || FB) {
