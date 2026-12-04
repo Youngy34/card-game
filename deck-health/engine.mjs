@@ -144,12 +144,29 @@ export const PLAIN_KEYS = { jab: 'Jab', straight: 'Straight', haymaker: 'Haymake
 wdDecks.b30 = { named: BUFF_CARDS };
 for (const [k, nm] of Object.entries(PLAIN_KEYS)) wdDecks[`b30_plain_${k}`] = { named: BUFF_CARDS, plain: [nm] };
 export const BUFFS = new Set(['Jab', 'Straight', 'Haymaker', 'Clinch', 'Hip Toss', 'Suplex', 'Brace', 'Parry', 'Bulwark']);
-export const hasBuff = (c) => !c.plain && BUFFS.has(c.name);
+// Deck v2 (4 Dec, night): cards carry their buff explicitly (c.buff: 'Pressure' | 'Clinch' | 'Brace' | null); v1 cards
+// are looked up by name. Internal buff names: Clinch = Grip (Throw wins cash +1), Brace = Guard (the hit 1 fewer).
+export const buffName = (c) => ('buff' in c ? c.buff : BUFFS.has(c.name) ? c.name : null);
+export const hasBuff = (c) => !c.plain && buffName(c) != null;
 const EMPTY = new Set();
 export function buffsOf(meter) {
   let s = null;
-  for (const c of meter) if (hasBuff(c)) (s ||= new Set()).add(c.name);
+  for (const c of meter) if (hasBuff(c)) (s ||= new Set()).add(buffName(c));
   return s || EMPTY;
+}
+// Deck v2: [name, type, speed, hit, marks ('' | 'W' | 'PPW' ...), copies, buff, count (type a finisher counts)].
+// Costs are marks: W = any meter card; P / B / G = a meter card of that type. Every type has the same shape.
+export const V2_CARDS = [
+  ['Jab', 'P', 4, 1, '', 3, 'Pressure'], ['Straight', 'P', 3, 2, '', 2], ['Haymaker', 'P', 1, 3, '', 2], ['Rush', 'P', 3, 1, 'W', 2, null, 'P'], ['Rising Fury', 'P', 4, 4, 'PPW', 1],
+  ['Clinch', 'B', 4, 1, '', 3, 'Clinch'], ['Hip Toss', 'B', 3, 2, '', 2], ['Suplex', 'B', 1, 3, '', 2], ['Command Grab', 'B', 3, 1, 'W', 2, null, 'B'], ['Giant Swing', 'B', 4, 4, 'BBW', 1],
+  ['Brace', 'G', 4, 1, '', 3, 'Brace'], ['Parry', 'G', 3, 2, '', 2], ['Bulwark', 'G', 1, 3, '', 2], ['Counter', 'G', 3, 1, 'W', 2, null, 'G'], ['Unstoppable', 'G', 4, 4, 'GGW', 1],
+];
+wdDecks.v2_30 = { v2: V2_CARDS };
+for (const [k, nm] of Object.entries({ jab: 'Jab', clinch: 'Clinch', brace: 'Brace', rush: 'Rush', cgrab: 'Command Grab', counter: 'Counter' })) wdDecks[`v2_30_plain_${k}`] = { v2: V2_CARDS, plain: [nm] };
+// Can the meter pay this card's whole cost (no shortfall)?
+export function covers(card, meter) {
+  if (!(card.cost || 0)) return true;
+  return payPick(meter, effCost(card, meter), card, null).short === 0;
 }
 // Suplex: costed cards cost 1 less (minimum 1). Read from the meter at the reveal (before paying).
 export function effCost(card, meter) {
@@ -166,18 +183,45 @@ export function buffRank(card, buffs) {
 // Effects, counted on the meter after costs (copies count; a plain Jab is still a Jab for Rush).
 export function countBonus(card, meter, loserCard) {
   if (card.plain) return 0;
+  if (card.count) return meter.filter((c) => c.type === card.count).length; // v2: +1 for each card of its type
   if (card.name === 'Rush') return meter.filter((c) => c.name === 'Jab').length;
   if (card.name === 'Command Grab') return meter.filter((c) => c.name === 'Command Grab').length;
   if (card.name === 'Counter') return loserCard && (loserCard.cost || 0) > 0 ? 2 : 0;
   return 0;
 }
-const paysTwo = (c) => c.name === 'Bulwark' && !c.plain;
+const paysTwo = (c) => buffName(c) === 'Bulwark' && !c.plain;
 // Payment heuristic (shared by the engine's bots and the bots' clash values): to cover cost c from meter,
 //  1. a Bulwark first when c >= 2 (it pays 2);
 //  2. then the cards whose loss hurts least: no buff, or a duplicate of a buff, before a buff; a combo copy (a
 //     Command Grab while holding or playing one, a Jab while holding or playing Rush) last; oldest first on ties.
 // R given: random cards instead (random and nobuff bots). Returns { paid, short }.
+// Deck v2 (marks): coloured marks first, each with the least useful meter card of its type; then white marks with
+// the least useful card left. Keep score: a card of the type the played finisher counts (4), of a type a held
+// finisher counts (2), of a held Super's type (1); a buff (newest copy only) +1; oldest first. Uncovered marks: short.
+function payMarks(meter, marks, played, hand, R) {
+  const left = meter.map((card, i) => ({ card, i }));
+  const keep = {};
+  const add = (t, k) => { keep[t] = Math.max(keep[t] || 0, k); };
+  if (!R) {
+    if (played && !played.plain && played.count) add(played.count, 4);
+    for (const x of hand || []) { if (x.plain) continue; if (x.count) add(x.count, 2); else if (x.marks && x.marks.length >= 3) add(x.type, 1); }
+  }
+  const newest = new Map();
+  meter.forEach((x, i) => { if (hasBuff(x)) newest.set(buffName(x), i); });
+  const score = (o) => (R ? R() : (keep[o.card.type] || 0) + (hasBuff(o.card) && newest.get(buffName(o.card)) === o.i ? 1 : 0) + 0.01 * o.i);
+  const pick = (ok) => {
+    let b = -1, bs = Infinity;
+    for (let k = 0; k < left.length; k++) { if (!ok(left[k].card)) continue; const sc = score(left[k]); if (sc < bs) { bs = sc; b = k; } }
+    return b < 0 ? null : left.splice(b, 1)[0].card;
+  };
+  const paid = [];
+  let short = 0;
+  for (const m of marks) if (m !== 'W') { const c = pick((x) => x.type === m); if (c) paid.push(c); else short++; }
+  for (const m of marks) if (m === 'W') { const c = pick(() => true); if (c) paid.push(c); else short++; }
+  return { paid, short };
+}
 export function payPick(meter, c, played, hand, R) {
+  if (played && played.marks) return payMarks(meter, played.marks, played, hand, R);
   const left = meter.map((card, i) => ({ card, i }));
   const paid = [];
   let need = c;
@@ -189,8 +233,8 @@ export function payPick(meter, c, played, hand, R) {
   const fin = (nm) => (played && played.name === nm && !played.plain ? 4 : hand && hand.some((x) => x.name === nm && !x.plain) ? 2 : 0);
   const kCG = fin('Command Grab'), kRush = fin('Rush');
   const newest = new Map();
-  meter.forEach((x, i) => { if (hasBuff(x)) newest.set(x.name, i); });
-  const score = ({ card, i }) => (card.name === 'Command Grab' ? kCG : 0) + (card.name === 'Jab' ? kRush : 0) + (hasBuff(card) && newest.get(card.name) === i ? 1 : 0) + 0.01 * i;
+  meter.forEach((x, i) => { if (hasBuff(x)) newest.set(buffName(x), i); });
+  const score = ({ card, i }) => (card.name === 'Command Grab' ? kCG : 0) + (card.name === 'Jab' ? kRush : 0) + (hasBuff(card) && newest.get(buffName(card)) === i ? 1 : 0) + 0.01 * i;
   if (need >= 2) { const k = left.findIndex((o) => paysTwo(o.card)); if (k >= 0) { paid.push(left.splice(k, 1)[0].card); need -= 2; } }
   left.sort((a, b) => score(a) - score(b));
   while (need > 0 && left.length) { const o = left.shift(); paid.push(o.card); need -= paysTwo(o.card) ? 2 : 1; }
@@ -310,6 +354,12 @@ export const DECKS = {
 export function makeDecklist(spec, cfg = {}) {
   const out = [];
   let id = 0;
+  if (spec.v2) {
+    const plain = new Set(spec.plain || []);
+    for (const [name, type, speed, x, marks, n, buff = null, count = null] of spec.v2)
+      for (let k = 0; k < n; k++) out.push({ id: id++, name, type, rank: 5 - speed, x, cost: marks.length, marks: marks ? marks.split('') : null, buff, count, eff: null, ...(plain.has(name) ? { plain: true } : {}) });
+    return out;
+  }
   if (spec.named) {
     const plain = new Set(spec.plain || []);
     for (const [name, type, speed, x, cost, n] of spec.named)
@@ -937,10 +987,9 @@ function resolveMeterAll(g, bots, picks, entry, R, cfg) {
       const k = p.charge.findIndex((m) => m.id === x.id);
       if (k < 0) throw new Error('paid card not in meter');
       p.charge.splice(k, 1); p.recyc.push(x); meterLeave(g, p, x, 'spent');
-      if (x.name === 'Bulwark' && !x.plain && c >= 2) fire(g, 'bulwark2');
+      if (buffName(x) === 'Bulwark' && !x.plain && c >= 2) fire(g, 'bulwark2');
     }
-    const covered = pk.paid.reduce((s, x) => s + (x.name === 'Bulwark' && !x.plain ? 2 : 1), 0);
-    const short = Math.max(0, c - covered);
+    const short = pk.short;
     if (short) removeN(g, i, short, bots, R);
     entry.cost[i] = c; entry.paidMeter[i] = pk.paid.length; entry.paidHealth[i] = short;
   }
@@ -963,10 +1012,11 @@ function resolveMeterAll(g, bots, picks, entry, R, cfg) {
   const bonus = countBonus(Wc, P[w].charge, Lc);
   let hit = Wc.x + bonus;
   if (bonus && !Wc.plain) fire(g, Wc.name === 'Rush' ? 'rush' : Wc.name === 'Command Grab' ? 'cgrab' : 'counter');
+  if (bf[w].has('Pressure')) { hit++; fire(g, 'pressure'); } // v2: Jab's Pressure, the hit +1 (Guard can cancel it)
   const braced = bf[l].has('Brace') && hit > 0;
   if (braced) { hit--; fire(g, 'brace'); }
   // combos: the count on each played finisher (win or lose), for the stats
-  entry.combo = cards.map((c, i) => (!c.plain && (c.name === 'Rush' || c.name === 'Command Grab') ? { name: c.name, n: countBonus(c, P[i].charge, null), won: i === w } : null));
+  entry.combo = cards.map((c, i) => (!c.plain && (c.count || ((c.name === 'Rush' || c.name === 'Command Grab') && !('buff' in c))) ? { name: c.name, n: countBonus(c, P[i].charge, null), won: i === w } : null));
   const took = removeN(g, l, hit, bots, R);
   // 4. the wall
   entry.pushN = Wc.type === 'P' && bf[w].has('Haymaker') ? 2 : 1;

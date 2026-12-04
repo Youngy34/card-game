@@ -4,7 +4,7 @@
 //   node deck-health/sim.mjs vs A B [-n 400]        (A against B, both seats; A's win rate)
 //   node deck-health/sim.mjs ladder [-n 400]        (every bot against sound)
 // Options: --noheal (Guard heal off), --bands 4,9 (rank cut-offs for +0/+1/+2)
-import { iconStats, DECKS, TYPES, BUFFS, playGame, rng } from './engine.mjs';
+import { iconStats, DECKS, TYPES, BUFFS, playGame, rng, covers, hasBuff } from './engine.mjs';
 import { makeBot } from './bots.mjs';
 
 const args = process.argv.slice(2);
@@ -44,6 +44,8 @@ if (args.includes('--wall')) { cfg.wall = true; cfg.wallTrack = +opt('--walltrac
 if (opt('--meter')) { const m = opt('--meter'); cfg.costs = true; cfg.meterLoser = m === 'loser' || m === 'both'; cfg.meterArmour = m === 'armour' || m === 'both'; cfg.meterCap = +opt('--metercap', 3); if (opt('--mv') != null) cfg.mv = +opt('--mv'); }
 // Meter buffs (4 Dec, evening): --meter all — both played cards go to meter; buffs active while in meter (deck b30).
 // --bv 0.2 (bots' value of a distinct buff), --cw 0.3 (combo potential per counted copy), --wm 1 (a meter card as health)
+// Deck v2 (4 Dec, night): decks v2_30 / v2_30_plain_*; cfg.marks switches the exploiter's board cell to meter types
+if (spec && spec.v2) cfg.marks = true;
 if (opt('--meter') === 'all') { cfg.meterAll = true; if (opt('--bv') != null) cfg.bv = +opt('--bv'); if (opt('--cw') != null) cfg.cw = +opt('--cw'); if (opt('--wm') != null) cfg.wm = +opt('--wm'); }
 // Winner discards (2 Dec): --windiscard (the winner's card is used up too) --hitplus N (every hit +N)
 // --lastwinner (if both are out, the last clash's winner wins)
@@ -129,7 +131,8 @@ function vs(a, b, n, seed) {
 // on Rush and Command Grab, and how often each buff or effect changed something.
 function buffStats(sets, tot) {
   let behind = 0, comeback = 0, miss = 0, handsN = 0, rcl = 0, r5 = 0, r4 = 0;
-  const life = {}, combo = { Rush: [0, 0, 0, 0, 0], 'Command Grab': [0, 0, 0, 0, 0] }, comboWin = { Rush: [0, 0], 'Command Grab': [0, 0] }, fired = {};
+  const life = {}, combo = {}, comboWin = {}, fired = {};
+  let handPaid = 0, supHeld = 0, supReady = 0, supPlays = 0, supFull = 0;
   let rounds = 0;
   for (const [gs] of sets) for (const g of gs) {
     rounds += g.rounds;
@@ -138,18 +141,27 @@ function buffStats(sets, tot) {
     for (const e of g.log) for (let i = 0; i < 2; i++) { handsN++; if (e.missing && e.missing[i] > 0) miss++; }
     for (let k = 0; k + 1 < g.log.length; k++) { const a = g.log[k].T0, b = g.log[k + 1].T0; if (!a || !b) continue; rcl++; const d = Math.max(a[0] - b[0], a[1] - b[1]); if (d >= 5) r5++; if (d >= 4) r4++; }
     if (!cfg.meterAll) continue;
-    for (const e of g.log) for (const c of e.combo || []) if (c) { combo[c.name][Math.min(3, c.n)]++; combo[c.name][4]++; if (c.n >= 1) { comboWin[c.name][1]++; if (c.won) comboWin[c.name][0]++; } }
-    for (const p of g.g.players) for (const r of p.mlog || []) { const x = (life[r.name] ||= { n: 0, act: 0, spent: 0, pushed: 0, end: 0 }); x.n++; x.act += r.active; x[r.how]++; }
+    for (const e of g.log) for (const c of e.combo || []) if (c) { const k = (combo[c.name] ||= [0, 0, 0, 0, 0]), kw = (comboWin[c.name] ||= [0, 0]); k[Math.min(3, c.n)]++; k[4]++; if (c.n >= 1) { kw[1]++; if (c.won) kw[0]++; } }
+    // v2: marks paid from hand; Super readiness (holding a Super, is the meter able to pay all of it?); Supers paid in full from meter
+    for (const e of g.log) for (let i = 0; i < 2; i++) {
+      handPaid += e.paidHealth ? e.paidHealth[i] : 0;
+      const m = e.meterCards ? e.meterCards[i] : [];
+      for (const h of e.hands[i]) if ((h.cost || 0) >= 3) { supHeld++; if (covers(h, m)) supReady++; }
+      const pc = e.picks[i].cards ? e.picks[i].cards[0] : e.picks[i];
+      if ((pc.cost || 0) >= 3) { supPlays++; if (!e.paidHealth || !e.paidHealth[i]) supFull++; }
+    }
+    for (const p of g.g.players) for (const r of p.mlog || []) { const x = (life[r.name] ||= { n: 0, act: 0, spent: 0, pushed: 0, end: 0, buff: r.buff }); x.n++; x.act += r.active; x[r.how]++; }
     for (const [k, n] of Object.entries(g.g.fired || {})) fired[k] = (fired[k] || 0) + n;
   }
   const out = [`  comebacks (behind on cards left after round 6, then won) ${pct(comeback / Math.max(1, behind))} of ${behind}; hands missing a type at the reveal ${pct(miss / Math.max(1, handsN))}; swing by cards removed (one clash removes 5+ / 4+ from a player) ${pct(r5 / Math.max(1, rcl))} / ${pct(r4 / Math.max(1, rcl))}`];
   if (!cfg.meterAll) return out.join('\n');
-  const bufN = Object.entries(life).filter(([nm]) => BUFFS.has(nm));
+  const bufN = Object.entries(life).filter(([, x]) => x.buff);
   const agg = bufN.reduce((s, [, x]) => ({ n: s.n + x.n, act: s.act + x.act, spent: s.spent + x.spent, pushed: s.pushed + x.pushed, end: s.end + x.end }), { n: 0, act: 0, spent: 0, pushed: 0, end: 0 });
   const lf = (x) => `${(x.act / x.n).toFixed(2)} clashes, spent ${pct(x.spent / x.n)} / pushed ${pct(x.pushed / x.n)} / end ${pct(x.end / x.n)}`;
   out.push(`  buff cards in meter: ${lf(agg)} (${agg.n}); every card: ${lf(Object.values(life).reduce((s, x) => ({ n: s.n + x.n, act: s.act + x.act, spent: s.spent + x.spent, pushed: s.pushed + x.pushed, end: s.end + x.end }), { n: 0, act: 0, spent: 0, pushed: 0, end: 0 }))}`);
   out.push(`  by card: ${Object.entries(life).sort((a, b) => b[1].n - a[1].n).map(([nm, x]) => `${nm} ${(x.act / x.n).toFixed(1)}/${pct(x.spent / x.n)}sp`).join(', ')}`);
-  for (const nm of ['Rush', 'Command Grab']) { const c = combo[nm]; out.push(`  ${nm}: ${(c[4] / tot / 2).toFixed(2)} plays a player a game; count 0 / 1 / 2 / 3+: ${[0, 1, 2, 3].map((k) => pct(c[k] / Math.max(1, c[4]))).join(' / ')}; count 1+ ${pct((c[1] + c[2] + c[3]) / Math.max(1, c[4]))}, 2+ ${pct((c[2] + c[3]) / Math.max(1, c[4]))}; wins when counting ${pct(comboWin[nm][0] / Math.max(1, comboWin[nm][1]))}`); }
+  out.push(`  marks paid from hand ${(handPaid / tot / 2).toFixed(2)} a player a game; Super held and ready from meter ${pct(supReady / Math.max(1, supHeld))} of ${supHeld} hand-rounds; Supers paid in full from meter ${pct(supFull / Math.max(1, supPlays))} of ${supPlays}`);
+  for (const nm of Object.keys(combo)) { const c = combo[nm]; out.push(`  ${nm}: ${(c[4] / tot / 2).toFixed(2)} plays a player a game; count 0 / 1 / 2 / 3+: ${[0, 1, 2, 3].map((k) => pct(c[k] / Math.max(1, c[4]))).join(' / ')}; count 1+ ${pct((c[1] + c[2] + c[3]) / Math.max(1, c[4]))}, 2+ ${pct((c[2] + c[3]) / Math.max(1, c[4]))}; wins when counting ${pct(comboWin[nm][0] / Math.max(1, comboWin[nm][1]))}`); }
   out.push(`  fired a game: ${Object.entries(fired).sort().map(([k, n]) => `${k} ${(n / tot).toFixed(2)}`).join(', ')}`);
   return out.join('\n');
 }

@@ -12,7 +12,7 @@
 //           Break its heaviest, Guard any. Sound discards. No reading.
 //  heavy / light — always the heaviest / lightest card (lazy). Sound discards.
 //  random — random card, random discards, random heal.
-import { TYPES, BEATS, clash, movesOf, single, playable, zoneBoost, buffsOf, effCost, buffRank, countBonus, payPick } from './engine.mjs';
+import { TYPES, BEATS, clash, movesOf, single, playable, zoneBoost, buffsOf, effCost, buffRank, countBonus, payPick, covers } from './engine.mjs';
 
 // ---- win-chance table over deck counts (health) -------------------------------------------
 const DIST = [
@@ -52,7 +52,7 @@ export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
   return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
     myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv, noWall: opts.noWall, noIcon: opts.noIcon, su: opts.su,
-    bv: opts.bv, cw: opts.cw, wm: opts.wm, noBuff: opts.noBuff };
+    bv: opts.bv, cw: opts.cw, wm: opts.wm, noBuff: opts.noBuff, noOpMeter: opts.noOpMeter };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -158,22 +158,30 @@ function momentumValue(v, a, b, cfg, ev) {
 // returned later, so mid-game it's worth a card; the immediate out-check uses deck + discard only). The meter state is
 // valued on top: bv a distinct buff, plus combo potential cw a counted copy for a finisher in hand (theirs: weighted by
 // the chance they hold one). nobuff (ev.noBuff): values everything as if no buffs or effects existed.
+// The chance the opponent holds a card that counts each kind of meter card. Returns [[p, count(meter)], ...].
+// v1: Command Grab (counts Command Grabs), Rush (counts Jabs). v2: per type, a finisher counting it or that type's Super.
 function finisherOdds(v) {
   const gone = new Set([...v.opDiscard, ...(v.opChargeCards || [])].map((c) => c.id));
   const pool = (v.opDecklist || v.decklist).filter((c) => !gone.has(c.id));
   const N = Math.max(1, pool.length), h = v.opHandSize;
-  const p = (nm) => { const u = pool.filter((c) => c.name === nm && !c.plain).length; return u ? 1 - Math.pow(1 - u / N, h) : 0; };
-  return { cg: p('Command Grab'), rush: p('Rush') };
+  const p = (ok) => { const u = pool.filter((c) => !c.plain && ok(c)).length; return u ? 1 - Math.pow(1 - u / N, h) : 0; };
+  if (pool.some((c) => c.marks || 'buff' in c)) return TYPES.map((t) => [p((c) => c.count === t || (c.marks && c.marks.length >= 3 && c.type === t)), (m) => m.filter((c) => c.type === t).length]);
+  return [[p((c) => c.name === 'Command Grab'), (m) => m.filter((c) => c.name === 'Command Grab').length], [p((c) => c.name === 'Rush'), (m) => m.filter((c) => c.name === 'Jab').length]];
 }
 function buffSide(v, me, card, ev) {
   const cache = (v._bc ||= new Map());
-  const key = (me ? 'm' : 'o') + card.name + (card.plain ? 'p' : '') + (ev.noBuff ? 'n' : '');
+  const key = (me ? 'm' : 'o') + card.name + (card.plain ? 'p' : '') + (ev.noBuff ? 'n' : '') + (ev.noOpMeter ? 'x' : '');
   let s = cache.get(key);
   if (s) return s;
   const meter = (me ? v.myChargeCards : v.opChargeCards) || [];
-  if (ev.noBuff) {
+  if (!me && ev.noOpMeter) {
+    // nometer (v2): can't see their meter — assumes it covers any cost and carries no buffs or counts
     const c = card.cost || 0, n = Math.min(c, meter.length);
-    s = { short: c - n, paidN: n, after: meter.slice(n), buffs: buffsOf([]), rank: card.rank };
+    s = { short: 0, paidN: n, after: meter.slice(n), buffs: buffsOf([]), rank: card.rank, blind: true };
+  } else if (ev.noBuff) {
+    const c = card.cost || 0;
+    if (card.marks) { const { paid, short } = payPick(meter, c, card, null); const ids = new Set(paid.map((x) => x.id)); s = { short, paidN: paid.length, after: meter.filter((m) => !ids.has(m.id)), buffs: buffsOf([]), rank: card.rank }; }
+    else { const n = Math.min(c, meter.length); s = { short: c - n, paidN: n, after: meter.slice(n), buffs: buffsOf([]), rank: card.rank }; }
   } else {
     const c = effCost(card, meter);
     const hand = me ? v.hand.filter((h) => h.id !== card.id) : null;
@@ -190,13 +198,21 @@ function meterWorth(after, hand, odds, ev, cfg) {
   if (ev.noBuff) return 0;
   const bv = ev.bv ?? cfg.bv ?? 0.2, cw = ev.cw ?? cfg.cw ?? 0.3;
   let val = bv * buffsOf(after).size;
-  const nCG = after.filter((c) => c.name === 'Command Grab').length, nJ = after.filter((c) => c.name === 'Jab').length;
   if (hand) {
+    // combo potential: the best count a held card would get (v2: finishers count their type; a Super, its type up to
+    // its coloured marks; v1: Command Grab counts Command Grabs, Rush counts Jabs)
     let best = 0;
-    if (nCG && hand.some((c) => c.name === 'Command Grab' && !c.plain)) best = nCG;
-    if (nJ && hand.some((c) => c.name === 'Rush' && !c.plain)) best = Math.max(best, nJ);
+    for (const h of hand) {
+      if (h.plain) continue;
+      let n = 0;
+      if (h.count) n = after.filter((c) => c.type === h.count).length;
+      else if (h.marks && h.marks.length >= 3) n = Math.min(h.marks.filter((m) => m === h.type).length, after.filter((c) => c.type === h.type).length);
+      else if (!('buff' in h) && h.name === 'Command Grab') n = after.filter((c) => c.name === 'Command Grab').length;
+      else if (!('buff' in h) && h.name === 'Rush') n = after.filter((c) => c.name === 'Jab').length;
+      best = Math.max(best, n);
+    }
     val += cw * best;
-  } else if (odds) val += cw * Math.max(odds.cg * nCG, odds.rush * nJ);
+  } else if (odds) val += cw * Math.max(0, ...odds.map(([p, f]) => p * f(after)));
   return val;
 }
 function buffValue(v, a, b, cfg, ev) {
@@ -211,7 +227,8 @@ function buffValue(v, a, b, cfg, ev) {
     w = p0 !== p1 ? (p0 ? 0 : 1) : v.myToken ? 0 : 1;
   }
   const meW = w === 0, Wc = meW ? A : B, Lc = meW ? B : A, sw = S[w], sl = S[1 - w];
-  let hit = Wc.x + (ev.noBuff ? 0 : countBonus(Wc, sw.after, Lc));
+  let hit = Wc.x + (ev.noBuff || sw.blind ? 0 : countBonus(Wc, sw.after, Lc));
+  if (sw.buffs.has('Pressure')) hit++;
   if (sl.buffs.has('Brace') && hit > 0) hit--;
   let myLoss = 1 + S[0].short - S[0].paidN + (meW ? 0 : hit), opLoss = 1 + S[1].short - S[1].paidN + (meW ? hit : 0);
   // the wall (v.marker + = towards their wall)
@@ -235,7 +252,7 @@ function buffValue(v, a, b, cfg, ev) {
   if (meOut && opOut) return cfg.lastWinner ? (meW ? 1 : -1) : 0;
   if (opOut) return 1;
   if (meOut) return -1;
-  const odds = ev.noBuff ? null : (v._fo ||= finisherOdds(v));
+  const odds = ev.noBuff || ev.noOpMeter ? null : (v._fo ||= finisherOdds(v));
   const myH = v.myDeck - myLoss + wm * myAfter.length + meterWorth(myAfter, S[0].hand || v.hand, null, ev, cfg);
   const opH = v.opDeck - opLoss + wm * opAfter.length + meterWorth(opAfter, null, odds, ev, cfg);
   return 2 * winChanceF(myH, opH) - 1 + kw * m;
@@ -580,6 +597,8 @@ function exploitChooser(opts) {
   const cellOf = (v) => {
     const m = -v.marker; // the marker from the opponent's side (+ = towards my wall)
     if (!v.cfg.costs) return 'm' + m;
+    // deck v2 (marks): the type with 2+ cards in their meter (their Super's readiness), or none
+    if (v.cfg.marks) { const om = v.opChargeCards || []; return 'm' + m + 't' + (TYPES.find((t) => om.filter((c) => c.type === t).length >= 2) || '-'); }
     const om = v.opCharge || 0;
     return 'm' + m + 'e' + (om === 0 ? 0 : om >= 3 ? 2 : 1);
   };
@@ -1003,15 +1022,16 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('nosetup')) { const ch = bot.choose; bot.choose = (v, R) => { const f = v.hand.filter((c) => !c.setup); return f.length && f.length < v.hand.length ? ch({ ...v, hand: f }, R) : ch(v, R); }; }
   if (mods.includes('alwayssetup')) { const ch = bot.choose; bot.choose = (v, R) => { const c = v.hand.filter((x) => x.setup); return c.length && !v.myEffect ? c[0] : ch(v, R); }; }
   if (mods.includes('nocost')) { const ch = bot.choose; bot.choose = (v, R) => { const f = v.hand.filter((c) => !c.cost); return f.length && f.length < v.hand.length ? ch({ ...v, hand: f }, R) : ch(v, R); }; }
-  if (mods.includes('alwayscost')) { const ch = bot.choose; bot.choose = (v, R) => { const c = v.hand.filter((x) => x.cost && x.cost <= (v.myCharge || 0)).sort((a, b) => b.cost - a.cost); return c.length ? c[0] : ch(v, R); }; }
+  if (mods.includes('alwayscost')) { const ch = bot.choose; bot.choose = (v, R) => { const c = v.hand.filter((x) => x.cost && (x.marks ? covers(x, v.myChargeCards || []) : x.cost <= (v.myCharge || 0))).sort((a, b) => b.cost - a.cost); return c.length ? c[0] : ch(v, R); }; } // v2: covered = every mark payable from meter
   // meter buffs (4 Dec, evening): payment — the heuristic (payPick); random and nobuff pay with random meter cards.
   // bvX: value of a distinct buff in meter (cards of health); cwX: combo potential per counted copy; wmX: a meter card
   // as health; nobuff: values clashes as if no buffs or effects existed.
   for (const m of mods) { if (/^bv[\d.]+$/.test(m)) o.bv = +m.slice(2); if (/^cw[\d.]+$/.test(m)) o.cw = +m.slice(2); if (/^wm[\d.]+$/.test(m)) o.wm = +m.slice(2); }
   if (mods.includes('nobuff')) o.noBuff = true;
+  if (mods.includes('nometer')) o.noOpMeter = true; // v2: ignores what's in the opponent's meter
   // alwayssup (4 Dec, evening): always a Super (cost 3+) when held and the meter covers it (Suplex and Bulwark counted);
   // otherwise the base bot's choice. Separates Super timing from alwayscost's blind cost-1 plays.
-  if (mods.includes('alwayssup')) { const ch = bot.choose; bot.choose = (v, R) => { const m = v.myChargeCards || []; const pays = m.reduce((s, c) => s + (c.name === 'Bulwark' && !c.plain ? 2 : 1), 0); const c = v.hand.find((x) => (x.cost || 0) >= 3 && effCost(x, m) <= pays); return c || ch(v, R); }; }
+  if (mods.includes('alwayssup')) { const ch = bot.choose; bot.choose = (v, R) => { const m = v.myChargeCards || []; const pays = m.reduce((s, c) => s + (c.name === 'Bulwark' && !c.plain ? 2 : 1), 0); const c = v.hand.find((x) => (x.cost || 0) >= 3 && (x.marks ? covers(x, m) : effCost(x, m) <= pays)); return c || ch(v, R); }; }
   const randPay = base === 'random' || o.noBuff;
   bot.pay = (v, c, card, R) => payPick(v.myChargeCards, c, card, v.hand, randPay ? R : null);
   return bot;
