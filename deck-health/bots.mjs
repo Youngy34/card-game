@@ -51,7 +51,7 @@ export function winChanceF(me, op) {
 export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
   return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
-    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv, noWall: opts.noWall, noIcon: opts.noIcon };
+    myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv, noWall: opts.noWall, noIcon: opts.noIcon, su: opts.su };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -151,7 +151,11 @@ function momentumValue(v, a, b, cfg, ev) {
 // Wall track (1 Dec): value of a clash for me. v.marker: + = towards the opponent's wall. Position is valued at
 // kw per step towards their wall (a wall threat), on top of the health-based win chance.
 function wallValue(v, a, b, cfg, ev) {
-  const A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b, L = cfg.wallTrack || 2;
+  let A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b;
+  const L = cfg.wallTrack || 2;
+  // piles (4 Dec): a loaded Feint makes this card speed +2 (public, both sides)
+  if (cfg.piles && v.myEffect === 'feint') A = { ...A, rank: A.rank - 2 };
+  if (cfg.piles && v.opEffect === 'feint') B = { ...B, rank: B.rank - 2 };
   const kw = ev.kw ?? cfg.kw ?? 0.03;
   // position icons (3 Dec): read from the marker unless this bot ignores the track or the icons
   const mk = cfg.icons && !ev.noWall && !ev.noIcon ? v.marker : null;
@@ -175,20 +179,35 @@ function wallValue(v, a, b, cfg, ev) {
   }
   // costs and meter (1 Dec, late): pay meter first, the rest in health; then the meter gains (loser's card,
   // Armour absorb), capped. A meter card is valued at mv of a card as a threat to the other player.
-  let myM = 0, opM = 0;
+  let myM = 0, opM = 0, myS = 0, opS = 0;
   if (cfg.costs) {
-    const ca = A.cost || 0, cb = B.cost || 0, cap = cfg.meterCap ?? 3;
+    let ca = A.cost || 0, cb = B.cost || 0;
+    const cap = cfg.meterCap ?? 3;
+    // piles (4 Dec): a loaded Charge takes 2 off a cost
+    if (cfg.piles && v.myEffect === 'charge' && ca) ca = Math.max(0, ca - 2);
+    if (cfg.piles && v.opEffect === 'charge' && cb) cb = Math.max(0, cb - 2);
     const pa = Math.min(ca, v.myCharge || 0), pb = Math.min(cb, v.opCharge || 0);
     myLoss += ca - pa; opLoss += cb - pb;
     myM = (v.myCharge || 0) - pa; opM = (v.opCharge || 0) - pb;
-    if (cfg.meterLoser) { if (meW) opM = Math.min(cap, opM + 1); else myM = Math.min(cap, myM + 1); }
+    if (cfg.piles) {
+      // spent meter goes to the discard, which is still health; a losing set-up loads instead of becoming meter
+      // (no card lost); meter overflow goes to the discard (no card lost)
+      myLoss -= pa; opLoss -= pb;
+      if (meW) { if (B.setup || opM >= cap) opLoss -= 1; else opM += 1; }
+      else { if (A.setup || myM >= cap) myLoss -= 1; else myM += 1; }
+      // value of a loaded set-up (su cards of health): gained by playing one; a loaded Charge is lost if a costed card
+      // uses it or a new set-up replaces it (a loaded Feint is used this clash whatever is played)
+      const su = ev.su ?? cfg.su ?? 0.3;
+      myS = (A.setup ? su : 0) + (v.myEffect === 'charge' && !(A.cost || 0) && !A.setup ? su : 0);
+      opS = (B.setup ? su : 0) + (v.opEffect === 'charge' && !(B.cost || 0) && !B.setup ? su : 0);
+    } else if (cfg.meterLoser) { if (meW) opM = Math.min(cap, opM + 1); else myM = Math.min(cap, myM + 1); }
     if (cfg.meterArmour && W.type === 'G') { if (meW) myM = Math.min(cap, myM + 1); else opM = Math.min(cap, opM + 1); }
   }
   const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
   if (meOut && opOut) return cfg.lastWinner ? (meW ? 1 : -1) : 0;
   if (opOut) return 1;
   if (meOut) return -1;
-  if (cfg.costs) { const mv = ev.mv ?? cfg.mv ?? 0.5; return 2 * winChanceF(v.myDeck - myLoss - mv * opM, v.opDeck - opLoss - mv * myM) - 1 + kw * m; }
+  if (cfg.costs) { const mv = ev.mv ?? cfg.mv ?? 0.5; return 2 * winChanceF(v.myDeck - myLoss + myS - mv * opM, v.opDeck - opLoss + opS - mv * myM) - 1 + kw * m; }
   return 2 * winChance(v.myDeck - myLoss, v.opDeck - opLoss) - 1 + kw * m;
 }
 // Dodge (2 Dec): the dodger loses their Dodge card; a dodged card comes back, but its cost is spent. No meter, no move.
@@ -887,6 +906,11 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('armourload')) habit('G', (v) => (v.myStag || 0) >= 2);
   // meter habits (1 Dec, late): nocost — never a costed card while holding a free one; alwayscost — the dearest
   // costed card the meter covers, whenever there is one. Otherwise the base bot's choice.
+  // set-up habits (4 Dec): nosetup — never a set-up card while holding another; alwayssetup — a set-up card whenever
+  // held and the effects slot is empty. suX: value of a loaded set-up, in cards of health.
+  for (const m of mods) if (/^su[\d.]+$/.test(m)) o.su = +m.slice(2);
+  if (mods.includes('nosetup')) { const ch = bot.choose; bot.choose = (v, R) => { const f = v.hand.filter((c) => !c.setup); return f.length && f.length < v.hand.length ? ch({ ...v, hand: f }, R) : ch(v, R); }; }
+  if (mods.includes('alwayssetup')) { const ch = bot.choose; bot.choose = (v, R) => { const c = v.hand.filter((x) => x.setup); return c.length && !v.myEffect ? c[0] : ch(v, R); }; }
   if (mods.includes('nocost')) { const ch = bot.choose; bot.choose = (v, R) => { const f = v.hand.filter((c) => !c.cost); return f.length && f.length < v.hand.length ? ch({ ...v, hand: f }, R) : ch(v, R); }; }
   if (mods.includes('alwayscost')) { const ch = bot.choose; bot.choose = (v, R) => { const c = v.hand.filter((x) => x.cost && x.cost <= (v.myCharge || 0)).sort((a, b) => b.cost - a.cost); return c.length ? c[0] : ch(v, R); }; }
   return bot;

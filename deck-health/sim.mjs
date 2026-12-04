@@ -35,6 +35,8 @@ if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--trac
 // Wall track (1 Dec): --wall [--walltrack 2] [--wallcash owner] [--kw 0.03] [--plus G:1]
 // Position icons (3 Dec): --icons (decks i30_even / i30_all)
 if (args.includes('--icons')) cfg.icons = true;
+// Piles and set-ups (4 Dec): --piles (damage and cost shortfalls removed; spent meter, meter overflow and used set-ups to a discard that's still health)
+if (args.includes('--piles')) cfg.piles = true;
 if (args.includes('--wall')) { cfg.wall = true; cfg.wallTrack = +opt('--walltrack', 2); if (opt('--wallcash')) cfg.wallCash = opt('--wallcash'); if (opt('--kw') != null) cfg.kw = +opt('--kw'); }
 // Meter (1 Dec, late): --meter none|loser|armour|both turns on card costs (paid on reveal: meter, then hand, then
 // deck) and sets where meter comes from; --metercap 3; --mv 0.5 (bots' value of a meter card)
@@ -93,8 +95,27 @@ function vs(a, b, n, seed) {
       if (e.superUsed) ch[e.superUsed.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].supers++;
       if (e.burst) ch[e.burst.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].bursts = (ch[e.burst.player === 0 ? sideOfSeat0 : 1 - sideOfSeat0].bursts || 0) + 1;
     }
+  // costs / piles stats (4 Dec): Supers (cost 3+) and costed plays a game per side, swing (clashes where a player's
+  // health drops 5+), set-ups loaded / used a game per side, games with a reshuffle
+  let pstats = '';
+  if (cfg.costs) {
+    const S = [{ sup: 0, cost: 0, set: 0, used: 0 }, { sup: 0, cost: 0, set: 0, used: 0 }];
+    let clashes = 0, big = 0, resh = 0;
+    for (const [gs, sideOfSeat0] of [[g0, 0], [g1, 1]])
+      for (const g of gs) {
+        for (const e of g.log) {
+          for (let i = 0; i < 2; i++) { const side = i === 0 ? sideOfSeat0 : 1 - sideOfSeat0, c = e.picks[i].cards ? e.picks[i].cards[0].cost || 0 : 0; if (c >= 3) S[side].sup++; if (c) S[side].cost++; }
+          if (e.Hdrop) { clashes++; if (Math.max(...e.Hdrop) >= 5) big++; }
+        }
+        g.g.players.forEach((p, i) => { const side = i === 0 ? sideOfSeat0 : 1 - sideOfSeat0; S[side].set += p.setups || 0; S[side].used += p.setupsUsed || 0; });
+        if (g.g.players.some((p) => p.reshuffles)) resh++;
+      }
+    const f = (x) => (x / tot).toFixed(2);
+    pstats = `\n  Supers a game A ${f(S[0].sup)}, B ${f(S[1].sup)}; costed A ${f(S[0].cost)}, B ${f(S[1].cost)}; swing (5+) ${(100 * big / Math.max(1, clashes)).toFixed(1)}%` +
+      (cfg.piles ? `; set-ups a game A ${f(S[0].set)} (used ${f(S[0].used)}), B ${f(S[1].set)} (used ${f(S[1].used)}); games with a reshuffle ${(100 * resh / tot).toFixed(0)}%` : '');
+  }
   const chs = cfg.keep && cfg.bank !== 'none' && cfg.superPrice ? `; banks a game A ${(ch[0].banks / tot).toFixed(2)}, B ${(ch[1].banks / tot).toFixed(2)}; Supers A ${(ch[0].supers / tot).toFixed(2)}, B ${(ch[1].supers / tot).toFixed(2)}${cfg.burstPrice ? `; Bursts A ${((ch[0].bursts || 0) / tot).toFixed(2)}, B ${((ch[1].bursts || 0) / tot).toFixed(2)}` : ''}` : '';
-  return { chs, a, b, win: (w + d / 2) / tot, draws: d / tot, rounds: rounds / tot, n: tot, mixA: mix(tp[0]), mixB: mix(tp[1]) };
+  return { chs: chs + pstats, a, b, win: (w + d / 2) / tot, draws: d / tot, rounds: rounds / tot, n: tot, mixA: mix(tp[0]), mixB: mix(tp[1]) };
 }
 
 function mirrorStats(kind, n, seed) {

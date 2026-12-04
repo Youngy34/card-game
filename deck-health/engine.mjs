@@ -106,6 +106,30 @@ for (const [nm, j, d] of [['dg30', 3, 3], ['dg33', 4, 3], ['dg32', 4, 2]]) {
   wdDecks[`${nm}_striker`] = { tri: dodgeDeck('P', j, 2, 2, d) };
 }
 wdDecks.i30_even = { tri: iconDeck(false) };
+// Piles and set-ups (4 Dec): meter decks of other sizes, and set-up decks. Set-up cards replace one Jab: Feint in
+// Strike ('your next card is speed +2'), Charge in Armour ('your next costed card costs 2 less'), at rank r
+// (speed 5 - r). Names: m{n}_even (n = 24, 26, 27), s{n}_{r}_even.
+const PS_SIZES = { 24: [2, 2, 2], 26: [3, 2, 2, 'B'], 27: [3, 2, 2], 30: [4, 2, 2] };
+function setupDeck(n, r) {
+  const [j, c, h] = PS_SIZES[n];
+  const d = meterDeckN(null, j, c, h).map((x) => [...x]);
+  for (const [t, su] of [['P', 'feint'], ['G', 'charge']]) {
+    const k = d.findIndex((x) => x[0] === t && x[1] === 1 && x[2] === 1 && !x[6]);
+    d[k] = [t, r, 1, 0, null, null, su];
+  }
+  return d;
+}
+for (const n of [24, 26, 27, 30]) {
+  const [j, c, h, drop] = PS_SIZES[n];
+  let d = meterDeckN(null, j, c, h);
+  if (drop) { const k = d.findIndex((x) => x[0] === drop && x[1] === 1 && x[2] === 1); d = d.filter((_, i) => i !== k); } // 26: one Throw Jab fewer
+  if (!wdDecks[`m${n}_even`]) wdDecks[`m${n}_even`] = { tri: d };
+  for (const r of [2, 3]) {
+    let sd = setupDeck(n, r);
+    if (drop) { const k = sd.findIndex((x) => x[0] === drop && x[1] === 1 && x[2] === 1 && !x[6]); sd = sd.filter((_, i) => i !== k); }
+    wdDecks[`s${n}_${r}_even`] = { tri: sd };
+  }
+}
 wdDecks.i30_all = { tri: iconDeck(true) };
 export const DECKS = {
   ...wdDecks,
@@ -222,7 +246,7 @@ export function makeDecklist(spec, cfg = {}) {
   const out = [];
   let id = 0;
   if (spec.tri) {
-    for (const [type, rank, x, cost, eff, icon] of spec.tri) out.push({ id: id++, type, rank, x: x + (type === 'P' ? cfg.strikePlus || 0 : 0) + ((cfg.typePlus || {})[type] || 0), cost: cost || 0, eff: eff || null, ...(icon ? { icon } : {}) });
+    for (const [type, rank, x, cost, eff, icon, setup] of spec.tri) out.push({ id: id++, type, rank, x: x + (type === 'P' ? cfg.strikePlus || 0 : 0) + ((cfg.typePlus || {})[type] || 0), cost: cost || 0, eff: eff || null, ...(icon ? { icon } : {}), ...(setup ? { setup } : {}) });
     return out;
   }
   if (spec.cards) {
@@ -358,7 +382,7 @@ export function newGame(spec, R, cfg = {}) {
   const specs = cfg.specs || [spec, spec];
   const players = [0, 1].map((i) => {
     const deck = shuffle(makeDecklist(specs[i], cfg), R);
-    const p = { deck, hand: [], known: new Set(), discard: [], healedBottom: [], played: [], charge: [], stag: [] };
+    const p = { deck, hand: [], known: new Set(), discard: [], healedBottom: [], played: [], charge: [], stag: [], recyc: [], effect: null, reshuffles: 0, setups: 0, setupsUsed: 0 };
     for (let i = 0; i < hand; i++) p.hand.push(p.deck.pop());
     return p;
   });
@@ -374,12 +398,12 @@ export function view(g, i) {
     me: i,
     hand: me.hand.slice(),
     myKnown: new Set(me.known),
-    myDeck: me.deck.length,
-    myDiscard: me.discard.slice(),
-    opDeck: op.deck.length,
+    myDeck: me.deck.length + (g.cfg.piles ? me.recyc.length : 0),
+    myDiscard: g.cfg.piles ? [...me.discard, ...me.recyc, ...(me.effect ? [me.effect] : [])] : me.discard.slice(),
+    opDeck: op.deck.length + (g.cfg.piles ? op.recyc.length : 0),
     opKnown: op.hand.filter((c) => op.known.has(c.id)),
     opHandSize: op.hand.length,
-    opDiscard: op.discard.slice(),
+    opDiscard: g.cfg.piles ? [...op.discard, ...op.recyc, ...(op.effect ? [op.effect] : [])] : op.discard.slice(),
     decklist: g.decklists[i],
     myDecklist: g.decklists[i],
     opDecklist: g.decklists[1 - i],
@@ -391,6 +415,8 @@ export function view(g, i) {
     marker: i === 0 ? g.marker : -g.marker, myBurnt: g.burnt[i], opBurnt: g.burnt[1 - i], myKnocked: g.knocked[i], opKnocked: g.knocked[1 - i],
     lastLoserMe: g.lastLoser == null ? null : g.lastLoser === i,
     myCharge: me.charge.length, opCharge: op.charge.length, // Charge piles are face up
+    // piles (4 Dec): the discard (recyc) is still health; loaded set-ups are public
+    myEffect: me.effect ? me.effect.setup : null, opEffect: op.effect ? op.effect.setup : null,
     myStag: me.stag.length, opStag: op.stag.length, // stagger piles (face down; counts are public)
     myChargeCards: me.charge.slice(), opChargeCards: op.charge.slice(),
     _opHand: op.hand.slice(), // hidden: only the 'cheat' diagnostic bot reads this
@@ -405,10 +431,13 @@ export function playGame(spec, bots, R, cfg = {}) {
   const log = [];
   const cap = cfg.cap || 200;
   while (g.round < cap) {
+    // Health drop over the last clash (4 Dec): deck + hand (+ discard and loaded set-up under piles), for swing stats
+    const health = (p) => p.deck.length + p.hand.length + (cfg.piles ? p.recyc.length + (p.effect ? 1 : 0) : 0);
+    if (log.length && log[log.length - 1].H0) { const e = log[log.length - 1]; e.Hdrop = g.players.map((p, i) => e.H0[i] - health(p)); }
     // Draw step.
     const need = g.players.map((p) => g.handSize - p.hand.length);
     // stagger (30 Nov): stagger cards are still health — if your deck runs out, you draw from your stagger pile
-    const out = g.players.map((p, i) => need[i] > p.deck.length + (cfg.stagger ? p.stag.length : 0));
+    const out = g.players.map((p, i) => need[i] > p.deck.length + (cfg.stagger ? p.stag.length : 0) + (cfg.piles ? p.recyc.length : 0));
     if (out[0] || out[1]) {
       let winner = out[0] && out[1] ? -1 : out[0] ? 1 : 0;
       if (winner === -1 && cfg.overshoot && log.length) { const o = log[log.length - 1].mom?.overshoot; if (o && (o[0] > 0) !== (o[1] > 0)) winner = o[0] > 0 ? 1 : 0; }
@@ -421,6 +450,7 @@ export function playGame(spec, bots, R, cfg = {}) {
     }
     g.players.forEach((p, i) => {
       for (let k = 0; k < need[i]; k++) {
+        if (!p.deck.length && cfg.piles && p.recyc.length) { p.deck = shuffle(p.recyc, R); p.recyc = []; p.reshuffles++; } // piles: the discard becomes the deck
         if (p.deck.length) p.hand.push(p.deck.pop());
         else { p.hand.push(p.stag.pop()); p.stagDrawn = (p.stagDrawn || 0) + 1; }
       }
@@ -429,18 +459,23 @@ export function playGame(spec, bots, R, cfg = {}) {
     const views = [view(g, 0), view(g, 1)];
     const missing = views.map((v) => TYPES.filter((t) => !v.hand.some((c) => c.type === t)).length);
     if (cfg.momentum) views.forEach((v, i) => { v.fullHand = v.hand; v.hand = playable(v.hand, g.burnt[i], g.knocked[i]); });
+    const H0 = g.players.map(health);
     const picks = [asMove(bots[0].choose(views[0], R)), asMove(bots[1].choose(views[1], R))];
     g.players.forEach((p, i) => { p.played.push(picks[i].type); (p.playedCards ||= []).push(picks[i].cards ? picks[i].cards[0] : picks[i]); });
     let mom = null;
+    const entry0Feint = [false, false];
     const boost = cfg.zones ? zoneBoost(g.marker) : null; // zone read before the reveal
     const shown = [...picks]; // cards as played (the log keeps these; the zone bonus is in res.boosted)
     if (cfg.momentum) mom = momentumPay(g, picks, cfg);
+    // Feint (4 Dec): a loaded Feint makes this card speed +2 (rank - 2), then goes to the discard
+    if (cfg.piles) g.players.forEach((p, i) => { if (p.effect && p.effect.setup === 'feint') { picks[i] = { ...picks[i], rank: picks[i].rank - 2 }; p.recyc.push(p.effect); p.effect = null; p.setupsUsed++; entry0Feint[i] = true; } });
     const res = clash(picks[0], picks[1], g.players[0].discard.length, g.players[1].discard.length, cfg, mom ? mom.tieTo : g.token, cfg.icons ? g.marker : null);
     if (cfg.icons) picks.forEach((m, i) => { const c = m.cards ? m.cards[0] : m; if (!c.icon) return; const on = iconOn(c.icon, i === 0 ? g.marker : -g.marker); iconStats[on ? 'on' : 'off']++; if (res.w === i) iconStats[on ? 'onWin' : 'offWin']++; });
     if (boost && res.w >= 0 && picks[res.w].type === boost[res.w]) { picks[res.w] = { ...picks[res.w], x: picks[res.w].x + 1 }; res.boosted = true; }
     if (mom) mom.boost = boost;
     if (res.tokenUsed && (!cfg.momentum || cfg.tieRule === 'token')) g.token = 1 - g.token;
     const entry = {
+      H0,
       round: g.round,
       picks: shown,
       hands: views.map((v) => v.hand),
@@ -514,12 +549,14 @@ export function playGame(spec, bots, R, cfg = {}) {
       }
       // winDiscard (2 Dec): the winner's card is used up too (discarded face up), not taken back.
       if (cfg.winDiscard) W.discard.push(back);
+      else if (cfg.piles && back.setup) loadSetup(W, back);
       else { W.hand.push(back); W.known.add(back.id); }
       // Loser: card(s) + x from hand.
       if (cfg.meterLoser) {
         // meter (1 Dec, late): the loser's played card goes to their meter (discarded if full)
         const cap = cfg.meterCap ?? 3;
-        if (L.charge.length < cap) { L.charge.push(...picks[l].cards); entry.meterLoser = l; } else { L.discard.push(...picks[l].cards); entry.meterWasted = l; }
+        if (cfg.piles && picks[l].cards[0].setup) loadSetup(L, picks[l].cards[0]);
+        else if (L.charge.length < cap) { L.charge.push(...picks[l].cards); entry.meterLoser = l; } else { (cfg.piles ? L.recyc : L.discard).push(...picks[l].cards); entry.meterWasted = l; }
       } else L.discard.push(...picks[l].cards);
       let xHand = picks[w].x + (cfg.hitPlus || 0); // hitPlus (2 Dec): every hit +N
       // stagger 'grey' (1 Dec): a winning Strike's +x goes from the top of the loser's deck to their stagger pile
@@ -769,18 +806,25 @@ function staggerAfter(g, picks, res, entry, cfg) {
   entry.stag = s;
 }
 
+// Piles (4 Dec): a set-up card goes face up to its owner's effects area (one slot; an unused one goes to the discard).
+function loadSetup(P, c) { if (P.effect) P.recyc.push(P.effect); P.effect = c; P.setups++; }
+
 // ---- costs and meter (1 Dec, late) ----------------------------------------------------------------
 // A costed card is paid on reveal, win or lose: meter first (spent meter is discarded), then the shortfall from
 // hand (the player's choice, via bot.discard), then the top of the deck. Meter lives in p.charge (face up).
 function payCosts(g, picks, entry, bots, R) {
+  const cfg = g.cfg;
   entry.cost = [0, 0]; entry.paidMeter = [0, 0]; entry.paidHealth = [0, 0];
   entry.meterBefore = g.players.map((p) => p.charge.length);
   for (let i = 0; i < 2; i++) {
-    const P = g.players[i], c = picks[i].cards.reduce((s, x) => s + (x.cost || 0), 0);
+    const P = g.players[i];
+    let c = picks[i].cards.reduce((s, x) => s + (x.cost || 0), 0);
     if (!c) continue;
+    // Charge (4 Dec): a loaded Charge takes 2 off this cost, then goes to the discard
+    if (cfg.piles && P.effect && P.effect.setup === 'charge') { c = Math.max(0, c - 2); P.recyc.push(P.effect); P.effect = null; P.setupsUsed++; entry.chargeUsed = i; }
     entry.cost[i] = c;
     const m = Math.min(c, P.charge.length);
-    for (let k = 0; k < m; k++) P.discard.push(P.charge.shift());
+    for (let k = 0; k < m; k++) (cfg.piles ? P.recyc : P.discard).push(P.charge.shift()); // piles: spent meter to the discard (shortfall is removed)
     let short = c - m;
     const nh = Math.min(short, P.hand.length);
     if (nh > 0) {
