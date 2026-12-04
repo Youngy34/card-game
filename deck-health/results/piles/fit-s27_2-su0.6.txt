@@ -1,0 +1,2 @@
+sound+su0.6 v sound: sound+su0.6 wins 52.3% (±4.0), draws 0.0%, rounds 11.8, 600 games; plays Strike/Throw/Armour — A 35% / 30% / 35%, B 36% / 31% / 33%
+  Supers a game A 2.18, B 2.19; costed A 4.04, B 4.08; swing (5+) 23.8%; set-ups a game A 1.14 (used 0.97), B 0.74 (used 0.64); games with a reshuffle 96%

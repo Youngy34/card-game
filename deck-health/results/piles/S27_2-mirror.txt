@@ -1,0 +1,2 @@
+sound v sound: sound wins 54.2% (±4.0), draws 0.0%, rounds 11.7, 600 games; plays Strike/Throw/Armour — A 36% / 30% / 34%, B 36% / 30% / 34%
+  Supers a game A 2.13, B 2.11; costed A 4.08, B 4.03; swing (5+) 23.5%; set-ups a game A 0.72 (used 0.63), B 0.79 (used 0.67); games with a reshuffle 94%

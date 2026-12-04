@@ -37,6 +37,7 @@ if (args.includes('--momentum')) { cfg.momentum = true; cfg.track = +opt('--trac
 if (args.includes('--icons')) cfg.icons = true;
 // Piles and set-ups (4 Dec): --piles (damage and cost shortfalls removed; spent meter, meter overflow and used set-ups to a discard that's still health)
 if (args.includes('--piles')) cfg.piles = true;
+if (opt('--su') != null) cfg.su = +opt('--su'); // bots' value of a loaded set-up (default 0.3 cards)
 if (args.includes('--wall')) { cfg.wall = true; cfg.wallTrack = +opt('--walltrack', 2); if (opt('--wallcash')) cfg.wallCash = opt('--wallcash'); if (opt('--kw') != null) cfg.kw = +opt('--kw'); }
 // Meter (1 Dec, late): --meter none|loser|armour|both turns on card costs (paid on reveal: meter, then hand, then
 // deck) and sets where meter comes from; --metercap 3; --mv 0.5 (bots' value of a meter card)
