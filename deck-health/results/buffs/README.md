@@ -21,3 +21,8 @@ fit, mirror, exploiter ladder, 6 per-card runs), `run-v2-extra.sh` (the two Supe
 `v2-smoke-mirror.txt` is the 40-game smoke test. Hand-check: `node trace-buffs.mjs 7 sound sound v2_30`.
 
 Flags: `--noheal --token --wall --meter all --lastwinner --piles --deck v2_30 --bv 0.4`.
+
+## Deck v2.1 check run (4 December, late)
+
+Predictions: `../../PREDICTIONS-v21.md` (`583c6ca`). Code: `fc81147` (deck `v21_30` and `v21_30_plain_*`; Grip as a
+meter buff). Script: `run-v21.sh` (no bv refit; 0.4). Files `v21-*.txt`.

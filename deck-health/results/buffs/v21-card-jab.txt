@@ -1,0 +1,10 @@
+sound v sound (v21_30_plain_jab): sound wins 58.0% (±3.9), draws 0.0%, rounds 15.2, 600 games; plays Strike/Throw/Armour — A 36% / 31% / 33%, B 36% / 30% / 34%
+  Supers a game A 2.15, B 2.37; costed A 4.43, B 4.54; swing (5+) 9.9%; set-ups a game A 0.00 (used 0.00), B 0.00 (used 0.00); games with a reshuffle 100%
+  comebacks (behind on cards left after round 6, then won) 29.4% of 551; hands missing a type at the reveal 31.4%; swing by cards removed (one clash removes 5+ / 4+ from a player) 5.9% / 23.1%
+  buff cards in meter: 2.24 clashes, spent 41.8% / pushed 42.6% / end 15.6% (5070); every card: 1.83 clashes, spent 48.1% / pushed 35.4% / end 16.5%
+  by card: Clinch 1.8/53.0%sp, Jab 2.2/40.6%sp, Bulwark 1.7/51.8%sp, Brace 2.8/29.0%sp, Haymaker 1.7/54.9%sp, Suplex 1.6/51.8%sp, Counter 1.6/52.9%sp, Rising Fury 1.8/39.0%sp, Parry 1.8/50.7%sp, Unstoppable 1.8/40.2%sp, Straight 1.7/55.1%sp, Rush 1.5/54.7%sp, Giant Swing 1.6/44.8%sp, Hip Toss 1.7/50.1%sp, Command Grab 1.5/54.4%sp, Snap Kick 1.7/56.5%sp, Shove 1.7/50.5%sp, Block 1.8/44.4%sp
+  marks paid from hand 1.69 a player a game; Super held and ready from meter 22.4% of 13179 hand-rounds; Supers paid in full from meter 41.4% of 2715
+  Command Grab: 0.57 plays a player a game; count 0 / 1 / 2 / 3+: 35.0% / 50.1% / 14.8% / 0.0%; count 1+ 65.0%, 2+ 14.8%; wins when counting 44.1%
+  Counter: 0.95 plays a player a game; count 0 / 1 / 2 / 3+: 26.7% / 54.0% / 19.3% / 0.0%; count 1+ 73.3%, 2+ 19.3%; wins when counting 43.8%
+  Rush: 0.70 plays a player a game; count 0 / 1 / 2 / 3+: 30.4% / 50.8% / 18.8% / 0.0%; count 1+ 69.6%, 2+ 18.8%; wins when counting 35.8%
+  fired a game: brace 3.37, cgrab 0.33, counter 0.61, grip 1.71, gripSaved 1.32, pressure 1.98, rush 0.35
