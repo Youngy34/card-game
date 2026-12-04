@@ -12,3 +12,12 @@ Flags: `--noheal --token --wall --meter all --lastwinner --piles --deck b30 --bv
 
 New bot modifiers: `+nobuff` (values clashes as if no buffs or effects existed; random payment), `+alwayssup` (a Super
 whenever the meter covers it), `+bvX`, `+cwX`, `+wmX`.
+
+## Deck v2 (4 December, night)
+
+Predictions: `../../PREDICTIONS-v2.md` (commit `197c161`). Code: `82d8496` (deck `v2_30` and `v2_30_plain_*`, cost marks,
+type-count finishers, Pressure, `+nometer`), plus `+superany` / `+superready` with the results. Scripts: `run-v2.sh` (bv
+fit, mirror, exploiter ladder, 6 per-card runs), `run-v2-extra.sh` (the two Super habits). Files `v2-*.txt`;
+`v2-smoke-mirror.txt` is the 40-game smoke test. Hand-check: `node trace-buffs.mjs 7 sound sound v2_30`.
+
+Flags: `--noheal --token --wall --meter all --lastwinner --piles --deck v2_30 --bv 0.4`.

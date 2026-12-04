@@ -1029,6 +1029,10 @@ export function makeBot(kind, opts = {}) {
   for (const m of mods) { if (/^bv[\d.]+$/.test(m)) o.bv = +m.slice(2); if (/^cw[\d.]+$/.test(m)) o.cw = +m.slice(2); if (/^wm[\d.]+$/.test(m)) o.wm = +m.slice(2); }
   if (mods.includes('nobuff')) o.noBuff = true;
   if (mods.includes('nometer')) o.noOpMeter = true; // v2: ignores what's in the opponent's meter
+  // v2 Super habits: superany — always a Super whenever held (any missing marks paid from hand); superready — never a
+  // Super the meter can't fully pay (otherwise the base bot's choice)
+  if (mods.includes('superany')) { const ch = bot.choose; bot.choose = (v, R) => v.hand.find((x) => (x.cost || 0) >= 3) || ch(v, R); }
+  if (mods.includes('superready')) { const ch = bot.choose; bot.choose = (v, R) => { const f = v.hand.filter((x) => !((x.cost || 0) >= 3 && !covers(x, v.myChargeCards || []))); return f.length && f.length < v.hand.length ? ch({ ...v, hand: f }, R) : ch(v, R); }; }
   // alwayssup (4 Dec, evening): always a Super (cost 3+) when held and the meter covers it (Suplex and Bulwark counted);
   // otherwise the base bot's choice. Separates Super timing from alwayscost's blind cost-1 plays.
   if (mods.includes('alwayssup')) { const ch = bot.choose; bot.choose = (v, R) => { const m = v.myChargeCards || []; const pays = m.reduce((s, c) => s + (c.name === 'Bulwark' && !c.plain ? 2 : 1), 0); const c = v.hand.find((x) => (x.cost || 0) >= 3 && (x.marks ? covers(x, m) : effCost(x, m) <= pays)); return c || ch(v, R); }; }
