@@ -1,7 +1,7 @@
 # Meter buffs (4 December, evening)
 
 Write-up: project doc `claude/deck-health meter buffs test (4 Dec).md`. Predictions: `../../PREDICTIONS-buffs.md`
-(commit `ecd5a33`, before any code). Code: `4feb082` (rules, deck `b30` and `b30_plain_*`, bots, `trace-buffs.mjs`).
+(commit `ecd5a33`, before any code). Code: `4feb082` (rules, deck `b30` and `b30_plain_*`, bots, `trace-buffs.mjs`); `+alwayssup` and the results in `2afb9dd`.
 
 Scripts (from `deck-health/`): `run-fit.sh` (bv 0 and 0.4 against 0.2), `run.sh` (bv 0.6 check, the reference mirror,
 the buff mirror, the exploiter ladder, 12 per-card runs), `run-extra.sh` (nobuff seed 2, bv0 and alwayssup against the
