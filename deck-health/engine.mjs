@@ -163,6 +163,15 @@ export const V2_CARDS = [
 ];
 wdDecks.v2_30 = { v2: V2_CARDS };
 for (const [k, nm] of Object.entries({ jab: 'Jab', clinch: 'Clinch', brace: 'Brace', rush: 'Rush', cgrab: 'Command Grab', counter: 'Counter' })) wdDecks[`v2_30_plain_${k}`] = { v2: V2_CARDS, plain: [nm] };
+// Deck v2.1 (4 Dec, late): Pressure / Guard / Grip 2 copies each plus a plain light card; Grip (Clinch) is now a meter
+// buff (one coloured mark on each of your costs can be paid with any card); finishers hit +2.
+export const V21_CARDS = [
+  ['Jab', 'P', 4, 1, '', 2, 'Pressure'], ['Snap Kick', 'P', 4, 1, '', 1], ['Straight', 'P', 3, 2, '', 2], ['Haymaker', 'P', 1, 3, '', 2], ['Rush', 'P', 3, 2, 'W', 2, null, 'P'], ['Rising Fury', 'P', 4, 4, 'PPW', 1],
+  ['Clinch', 'B', 4, 1, '', 2, 'Grip'], ['Shove', 'B', 4, 1, '', 1], ['Hip Toss', 'B', 3, 2, '', 2], ['Suplex', 'B', 1, 3, '', 2], ['Command Grab', 'B', 3, 2, 'W', 2, null, 'B'], ['Giant Swing', 'B', 4, 4, 'BBW', 1],
+  ['Brace', 'G', 4, 1, '', 2, 'Brace'], ['Block', 'G', 4, 1, '', 1], ['Parry', 'G', 3, 2, '', 2], ['Bulwark', 'G', 1, 3, '', 2], ['Counter', 'G', 3, 2, 'W', 2, null, 'G'], ['Unstoppable', 'G', 4, 4, 'GGW', 1],
+];
+wdDecks.v21_30 = { v2: V21_CARDS };
+for (const [k, nm] of Object.entries({ jab: 'Jab', clinch: 'Clinch', brace: 'Brace', rush: 'Rush', cgrab: 'Command Grab', counter: 'Counter' })) wdDecks[`v21_30_plain_${k}`] = { v2: V21_CARDS, plain: [nm] };
 // Can the meter pay this card's whole cost (no shortfall)?
 export function covers(card, meter) {
   if (!(card.cost || 0)) return true;
@@ -221,7 +230,12 @@ function payMarks(meter, marks, played, hand, R) {
   return { paid, short };
 }
 export function payPick(meter, c, played, hand, R) {
-  if (played && played.marks) return payMarks(meter, played.marks, played, hand, R);
+  if (played && played.marks) {
+    // Grip (v2.1, read at the reveal): one coloured mark becomes white
+    let marks = played.marks;
+    if (buffsOf(meter).has('Grip')) { const k = marks.findIndex((m) => m !== 'W'); if (k >= 0) marks = marks.map((m, i) => (i === k ? 'W' : m)); }
+    return payMarks(meter, marks, played, hand, R);
+  }
   const left = meter.map((card, i) => ({ card, i }));
   const paid = [];
   let need = c;
@@ -982,6 +996,9 @@ function resolveMeterAll(g, bots, picks, entry, R, cfg) {
     if (!printed) continue;
     const c = effCost(cards[i], p.charge);
     if (c < printed) fire(g, 'suplex');
+    // v2.1 Grip: count uses, and uses that saved a card from hand (the shortfall without Grip minus with it)
+    let rawShort = null;
+    if (cards[i].marks && buffsOf(p.charge).has('Grip') && cards[i].marks.some((m) => m !== 'W')) { fire(g, 'grip'); rawShort = payMarks(p.charge, cards[i].marks, cards[i], p.hand).short; }
     const pk = bots[i].pay ? bots[i].pay(view(g, i), c, cards[i], R) : payPick(p.charge, c, cards[i], p.hand);
     for (const x of pk.paid) {
       const k = p.charge.findIndex((m) => m.id === x.id);
@@ -990,6 +1007,7 @@ function resolveMeterAll(g, bots, picks, entry, R, cfg) {
       if (buffName(x) === 'Bulwark' && !x.plain && c >= 2) fire(g, 'bulwark2');
     }
     const short = pk.short;
+    if (rawShort != null && rawShort > short) fire(g, 'gripSaved', rawShort - short);
     if (short) removeN(g, i, short, bots, R);
     entry.cost[i] = c; entry.paidMeter[i] = pk.paid.length; entry.paidHealth[i] = short;
   }
