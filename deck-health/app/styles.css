@@ -228,3 +228,25 @@ button.card:disabled { cursor: default; }
   .meter-lab { display: none; }
   .pip { width: 6px; height: 14px; }
 }
+
+/* meter buffs (4 Dec): cost marks, effect lines, the meter row, the meter payment */
+.marks { display: inline-flex; align-items: center; gap: 0.25em; margin: 0.1em 0.5em 0; }
+.marks i { font-style: normal; font-size: 0.7em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin-right: 0.15em; }
+.mark { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; padding: 0 0.2em; background: var(--tc); color: var(--ground); font-weight: 800; font-size: 0.85em; border-radius: 50%; }
+.mark.w { background: var(--ink); border-radius: 0.3em; font-size: 0.7em; letter-spacing: 0.04em; text-transform: uppercase; min-width: 2.6em; }
+.small-marks { margin: 0; font-size: 11px; }
+.effect { margin: 0.35em 0.5em 0; font-size: 0.82em; line-height: 1.2; color: var(--ink-2); }
+.effect.buff { color: var(--charge); }
+.card.buffcard { border-color: color-mix(in srgb, var(--charge) 45%, var(--line-2)); }
+.mini-buff { font-style: normal; font-weight: 700; font-size: 11px; background: var(--charge); color: var(--ground); padding: 0 5px; text-transform: uppercase; letter-spacing: 0.04em; }
+.mini.empty { color: var(--ink-3); border-left-color: var(--line-2); font-style: italic; }
+.meter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.meter-slots { display: flex; flex-wrap: wrap; gap: 6px; }
+.buffs-on { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.chip.buff { color: var(--charge); }
+.mpay-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.mpay { background: none; border: 2px solid transparent; padding: 2px; cursor: pointer; min-height: 44px; }
+.mpay.on { border-color: var(--charge); }
+.card.removing::after { content: 'Remove'; }
+@media (max-width: 600px) { .meter-row .meter-lab { display: inline; } .mini { font-size: 13px; } }
+.card-name.long { font-size: 1.12em; }

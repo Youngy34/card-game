@@ -10,15 +10,18 @@ const BEATS = { S: 'T', T: 'A', A: 'S' }; // Strike beats Throw, Throw beats Arm
 export const TYPE_NAME = { S: 'Strike', T: 'Throw', A: 'Armour' };
 export const RULES_ID = 'wall-meter-2dec'; // costed cards on
 export const RULES_ID_OFF = 'wall-1dec'; // costed cards off: the 1 Dec wall-track rules
-export const RULES_IDS = [RULES_ID, RULES_ID_OFF];
-export const rulesId = (cfg) => (cfg.costed ? RULES_ID : RULES_ID_OFF);
+export const RULES_ID_BUFFS = 'meter-buffs-4dec'; // meter buffs, deck v2.1 (4 Dec, late)
+export const RULES_IDS = [RULES_ID_BUFFS, RULES_ID, RULES_ID_OFF];
+export const rulesId = (cfg) => (cfg.buffs ? RULES_ID_BUFFS : cfg.costed ? RULES_ID : RULES_ID_OFF);
 
 // track: steps from the centre to each end (2 = 5 spaces, 3 = 7). cashPer: cards per step on a Throw cash
 // (1 = the simmed rule; 2 = printed values 0 / 2 / 4). splat: pushed off your end costs you this many (0 = off).
 // costed: the costed deck and meter (off = the 1 Dec no-cost deck, no meter). meter: where meter comes from
 // (both = loser + Armour, loser, armour, none). meterCap: the most a meter holds. deckSize: 27, or 30 (one more
 // fast card a type).
-export const DEFAULTS = { hand: 5, track: 2, cashPer: 1, splat: 1, costed: true, meter: 'both', meterCap: 3, deckSize: 27 };
+// buffs (4 Dec, late): the meter-buffs rules and deck v2.1 (on by default); costed / meter / meterCap / deckSize then
+// don't apply (the buffs deck is 30 cards, meter cap 3).
+export const DEFAULTS = { hand: 5, track: 2, cashPer: 1, splat: 1, buffs: true, costed: true, meter: 'both', meterCap: 3, deckSize: 27 };
 export const TESTED = 'Tested settings: costed cards, meter from the loser and Armour (cap 3), 5 spaces, Throw cashes 1 a step, wall splat +1, hand of 5, 27-card decks.';
 export const METER_FROM = { both: 'Loser + Armour', loser: 'Loser only', armour: 'Armour only', none: 'None' };
 export const meterLoser = (cfg) => !!cfg.costed && (cfg.meter === 'both' || cfg.meter === 'loser');
@@ -52,6 +55,7 @@ const KINDS = {
 export const WEIGHTS = (cfg) => (cfg.costed ? ['Fast', 'Mid', 'Special', 'Heavy', 'Super'] : ['Fast', 'Mid', 'Heavy']);
 const deckCfg = (cfg) => ({ costed: DEFAULTS.costed, deckSize: DEFAULTS.deckSize, ...(cfg || {}) });
 export function decklist(fighterId, cfg) {
+  if (cfg && cfg.buffs) return buffsDeck();
   const f = FIGHTERS[fighterId] || FIGHTERS.even, c = deckCfg(cfg), extra = c.deckSize === 30 ? 1 : 0;
   const out = [];
   let id = 0;
@@ -68,7 +72,7 @@ export function decklist(fighterId, cfg) {
   return out;
 }
 export const DECK_SIZE = 27;
-export const deckSize = (cfg) => (deckCfg(cfg).deckSize === 30 ? 30 : 27);
+export const deckSize = (cfg) => (cfg && cfg.buffs ? 30 : deckCfg(cfg).deckSize === 30 ? 30 : 27);
 
 // ---- random -------------------------------------------------------------------------------------------
 export function rng(seed) {
@@ -124,13 +128,14 @@ export function newGame({ fighters = ['even', 'even'], names = ['Player 1', 'Pla
   const R = rng(seed);
   const players = [0, 1].map((i) => {
     const deck = shuffle(decklist(fighters[i], cfg), R);
-    return { name: names[i], fighter: fighters[i], deck, hand: [], known: new Set(), discard: [], played: [], meter: [] };
+    return { name: names[i], fighter: cfg.buffs ? 'even' : fighters[i], deck, hand: [], known: new Set(), discard: [], removed: [], played: [], meter: [] };
   });
   const G = { rules: rulesId(cfg), cfg, seed, R, players, round: 0, token: R() < 0.5 ? 0 : 1, marker: 0, phase: 'start', picks: [null, null], rounds: [], winner: null, cur: null };
   return startRound(G);
 }
 
 function startRound(G) {
+  if (G.cfg.buffs) return bStartRound(G);
   const need = G.players.map((p) => G.cfg.hand - p.hand.length);
   const out = G.players.map((p, i) => need[i] > p.deck.length);
   if (out[0] || out[1]) {
@@ -157,7 +162,7 @@ export function pick(G, i, cardId) {
   const c = G.players[i].hand.find((h) => h.id === cardId);
   if (!c) throw new Error('card not in hand');
   G.picks[i] = c;
-  if (G.picks[0] && G.picks[1]) reveal(G);
+  if (G.picks[0] && G.picks[1]) (G.cfg.buffs ? bReveal : reveal)(G);
   return G;
 }
 
@@ -218,6 +223,7 @@ function resolve(G) {
 
 // How many cards player i must choose from hand right now (a cost shortfall, or a loss).
 export function owed(G, i) {
+  if (G.phase === 'meterpay') return 0; // a meter choice (meterOwed), not hand discards
   if (G.phase === 'cost') return G.cur.costPending.includes(i) ? G.cur.costHand[i] : 0;
   if (G.phase === 'discard') return G.cur.pending.includes(i) ? G.cur.fromHand[i] : 0;
   return 0;
@@ -238,6 +244,7 @@ function payCost(G, i, ids) {
 }
 
 export function discard(G, i, ids) {
+  if (G.cfg.buffs) return bDiscard(G, i, ids);
   if (G.phase === 'cost' && G.cur.costPending.includes(i)) return payCost(G, i, ids);
   if (G.phase !== 'discard' || !G.cur.pending.includes(i)) throw new Error('not discarding');
   const P = G.players[i];
@@ -271,11 +278,21 @@ function finish(G) {
   return 'done';
 }
 // Health shown on the table: the deck, less what the player must draw to refill their hand (between rounds).
-export function health(G, i) { const p = G.players[i]; return G.phase === 'done' ? p.deck.length - Math.max(0, G.cfg.hand - p.hand.length) : p.deck.length; }
+export function health(G, i) {
+  const p = G.players[i], h = p.deck.length + (G.cfg.buffs ? p.discard.length : 0); // buffs: the discard is still health
+  return G.phase === 'done' ? h - Math.max(0, G.cfg.hand - p.hand.length) : h;
+}
+// Player i's pending meter choice under the buffs rules: { card, marks, cover } or null.
+export function meterOwed(G, i) {
+  if (G.phase !== 'meterpay' || !G.cur.meterPending.includes(i)) return null;
+  const card = G.cur.picks[i];
+  return { card, marks: card.marks, cover: maxCover(card.marks, G.players[i].meter) };
+}
 export function nextRound(G) { if (G.phase !== 'done') throw new Error('round not done'); return startRound(G); }
 
 // What player i can see. marker: + = towards the other player's wall.
 export function view(G, i) {
+  if (G.cfg.buffs) return bView(G, i);
   const me = G.players[i], op = G.players[1 - i];
   return {
     me: i, hand: me.hand.slice(), myKnown: new Set(me.known), myDeck: me.deck.length, myDiscard: me.discard.slice(),
@@ -335,7 +352,7 @@ export function wallValue(v, a, b, kw = KW, mv = MV) {
   if (cfg.costed) return 2 * winChanceF(v.myDeck - myLoss - mv * opM, v.opDeck - opLoss - mv * myM) - 1 + kw * wm.marker;
   return 2 * winChance(v.myDeck - myLoss, v.opDeck - opLoss) - 1 + kw * wm.marker;
 }
-const outcomeValue = (v, a, b) => wallValue(v, a, b);
+const outcomeValue = (v, a, b) => (v.cfg.buffs ? buffsValue(v, a, b) : wallValue(v, a, b));
 
 // ---- sampling hands from public information -----------------------------------------------------------------
 function sampleHands(v, R, S) {
@@ -445,12 +462,19 @@ export function makeBot(level) {
       return rnd(cs, R);
     },
     discard: (v, n) => soundDiscard(v.hand, n),
+    pay: (v, card) => payPick(v.myMeter, card, v.hand).paid, // buffs rules: which meter cards pay a cost
   };
 }
 
 // Let a bot take whatever decision player i faces now. Returns true if it acted.
 export function botAct(G, i, bot, R) {
   if (G.phase === 'pick' && !G.picks[i]) { const c = bot.choose(view(G, i), R); pick(G, i, c.id); return true; }
+  if (G.phase === 'meterpay' && G.cur.meterPending.includes(i)) {
+    const v = view(G, i), card = G.cur.picks[i], ch = bot.pay(v, card);
+    // the heuristic covers as many marks as possible; if it isn't a legal choice for any reason, take the first legal one
+    payMeter(G, i, (validPayment(card.marks, v.myMeter, ch) ? ch : payments(card.marks, v.myMeter)[0]).map((x) => x.id));
+    return true;
+  }
   const n = owed(G, i); // a cost shortfall or a loss: chosen the same way
   if (n) { discard(G, i, bot.discard(view(G, i), n).map((d) => d.id)); return true; }
   return false;
@@ -460,6 +484,7 @@ export function toAct(G) {
   if (G.phase === 'pick') return [0, 1].filter((i) => !G.picks[i]);
   if (G.phase === 'discard') return G.cur.pending.slice();
   if (G.phase === 'cost') return G.cur.costPending.slice();
+  if (G.phase === 'meterpay') return G.cur.meterPending.slice();
   return [];
 }
 
@@ -497,10 +522,12 @@ function lethalText(by) {
 }
 // What a card costs player i now: { cost, meter (paid from meter), health (the shortfall: hand, then deck) }.
 export function costNow(G, i, card) {
+  if (G.cfg.buffs) return bCostNow(G, i, card);
   const cost = G.cfg.costed ? card.cost || 0 : 0, meter = Math.min(cost, G.players[i].meter.length);
   return { cost, meter, health: cost - meter };
 }
 export function notes(G, i) {
+  if (G.cfg.buffs) return bNotes(G, i);
   const me = G.players[i], op = G.players[1 - i], cfg = G.cfg, out = [];
   const pos = i === 0 ? G.marker : -G.marker; // + = towards their wall
   const kOp = lethalText(lethalBy(G, i, 1 - i));
@@ -538,6 +565,314 @@ export function notes(G, i) {
     if (pos === -cfg.track) out.push({ k: 'bad', t: `You're at your wall: their Strike win, or your own Armour win, splats you for +${cfg.splat}.` });
     if (pos === cfg.track) out.push({ k: 'good', t: `${op.name} is at their wall: your Strike win, or their Armour win, splats them for +${cfg.splat}.` });
   }
+  out.push({ k: '', t: G.token === i ? 'You hold the advantage token: you win an exact speed tie.' : `${op.name} holds the advantage token.` });
+  return out;
+}
+
+// ==== meter buffs (4 Dec, late): deck v2.1, Clinch's Grip as cash +1 ===========================================
+// Ported from the sim (deck-health/engine.mjs resolveMeterAll, payMarks; bots.mjs buffValue), deck v21c_30.
+// - Both played cards go to their owners' meters, win or lose (cap 3; a 4th sends the oldest to the discard).
+// - A light card's buff is active while it's in meter, from the next clash; the same buff doesn't stack.
+// - Costs are marks: W any meter card, S / T / A a meter card of that type. Paid on reveal, win or lose: the player
+//   picks the meter cards (as many marks as the meter can cover must be covered); the rest from hand (any card,
+//   removed), then the deck. Buffs and counts read the meter after paying.
+// - The pile rule: damage and costs paid in health are removed; spent meter and meter overflow go to the discard,
+//   which is still health and is shuffled in when the deck runs out. Out when you can't refill from deck and discard.
+// - Both out: the last clash's winner wins.
+const BUFFS_CARDS = [
+  // [type, name, slot, speed, hit, marks, copies, buff, count]
+  ['S', 'Jab', 'Light', 4, 1, '', 2, 'pressure'], ['S', 'Snap Kick', 'Light', 4, 1, '', 1], ['S', 'Straight', 'Mid', 3, 2, '', 2], ['S', 'Haymaker', 'Heavy', 1, 3, '', 2], ['S', 'Rush', 'Finisher', 3, 2, 'W', 2, null, 'S'], ['S', 'Rising Fury', 'Super', 4, 4, 'SSW', 1],
+  ['T', 'Clinch', 'Light', 4, 1, '', 2, 'grip'], ['T', 'Shove', 'Light', 4, 1, '', 1], ['T', 'Hip Toss', 'Mid', 3, 2, '', 2], ['T', 'Suplex', 'Heavy', 1, 3, '', 2], ['T', 'Command Grab', 'Finisher', 3, 2, 'W', 2, null, 'T'], ['T', 'Giant Swing', 'Super', 4, 4, 'TTW', 1],
+  ['A', 'Brace', 'Light', 4, 1, '', 2, 'guard'], ['A', 'Block', 'Light', 4, 1, '', 1], ['A', 'Parry', 'Mid', 3, 2, '', 2], ['A', 'Bulwark', 'Heavy', 1, 3, '', 2], ['A', 'Counter', 'Finisher', 3, 2, 'W', 2, null, 'A'], ['A', 'Unstoppable', 'Super', 4, 4, 'AAW', 1],
+];
+export const BUFF_INFO = {
+  pressure: { name: 'Pressure', text: 'when you win a clash, your hit is +1' },
+  grip: { name: 'Grip', text: 'your Throw wins cash +1 (even from the centre)' },
+  guard: { name: 'Guard', text: 'when you lose a clash, the hit on you is 1 less (never below 0)' },
+};
+export const BUFF_SLOTS = ['Light', 'Mid', 'Heavy', 'Finisher', 'Super'];
+let BUFFS_DECK = null;
+function buffsDeck() {
+  if (!BUFFS_DECK) {
+    BUFFS_DECK = [];
+    let id = 0;
+    for (const [type, name, slot, speed, x, marks, n, buff = null, count = null] of BUFFS_CARDS)
+      for (let k = 0; k < n; k++) BUFFS_DECK.push({ id: id++, type, name, weight: slot, kind: slot.toLowerCase(), speed, rank: 5 - speed, x, cost: marks.length, marks: marks ? marks.split('') : null, buff, count, heavy: slot === 'Heavy' });
+  }
+  return BUFFS_DECK.map((c) => ({ ...c }));
+}
+export function buffsOf(meter) { const s = new Set(); for (const c of meter) if (c.buff) s.add(c.buff); return s; }
+export const countOf = (card, meter) => (card.count ? meter.filter((c) => c.type === card.count).length : 0);
+// Which marks a set of meter cards can cover, coloured marks first (an assignment exists iff, for each type, the
+// type's cards fill its coloured marks first and the rest fit the white marks).
+function coverage(marks, cards) {
+  const col = {}, have = {}; let white = 0;
+  for (const m of marks) if (m === 'W') white++; else col[m] = (col[m] || 0) + 1;
+  for (const c of cards) have[c.type] = (have[c.type] || 0) + 1;
+  let used = 0, spare = 0;
+  for (const t of TYPES) { const k = Math.min(col[t] || 0, have[t] || 0); used += k; spare += (have[t] || 0) - k; }
+  const w = Math.min(white, spare);
+  return { covered: used + w, fits: spare <= white }; // fits: every card in the set has a mark to pay
+}
+// The most marks the meter can cover.
+export const maxCover = (marks, meter) => coverage(marks, meter).covered;
+// Is this choice of meter cards a legal payment? It must cover as many marks as the meter can, with no card spare.
+export function validPayment(marks, meter, chosen) {
+  const k = coverage(marks, chosen);
+  return k.fits && chosen.length === k.covered && k.covered === maxCover(marks, meter);
+}
+// All legal payments (meter holds at most 3 cards, so this is tiny).
+export function payments(marks, meter) {
+  const out = [], n = meter.length;
+  for (let mask = 0; mask < 1 << n; mask++) { const ch = meter.filter((_, i) => mask & (1 << i)); if (validPayment(marks, meter, ch)) out.push(ch); }
+  return out;
+}
+// The partners' payment (the sim's heuristic): coloured marks first, each with the least useful meter card of its
+// type; then white marks with the least useful card left. Keep score: a card of the type the played finisher counts
+// (4), of a type a held finisher counts (2), of a held Super's type (1); a buff, newest copy only (+1); oldest first.
+// R: random instead.
+export function payPick(meter, played, hand, R) {
+  const marks = played.marks || [], left = meter.map((card, i) => ({ card, i })), keep = {};
+  const add = (t, k) => { keep[t] = Math.max(keep[t] || 0, k); };
+  if (!R) {
+    if (played.count) add(played.count, 4);
+    for (const x of hand || []) { if (x.count) add(x.count, 2); else if (x.marks && x.marks.length >= 3) add(x.type, 1); }
+  }
+  const newest = new Map();
+  meter.forEach((x, i) => { if (x.buff) newest.set(x.buff, i); });
+  const score = (o) => (R ? R() : (keep[o.card.type] || 0) + (o.card.buff && newest.get(o.card.buff) === o.i ? 1 : 0) + 0.01 * o.i);
+  const pickOne = (ok) => {
+    let b = -1, bs = Infinity;
+    for (let k = 0; k < left.length; k++) { if (!ok(left[k].card)) continue; const sc = score(left[k]); if (sc < bs) { bs = sc; b = k; } }
+    return b < 0 ? null : left.splice(b, 1)[0].card;
+  };
+  const paid = [];
+  let short = 0;
+  for (const m of marks) if (m !== 'W') { const c = pickOne((x) => x.type === m); if (c) paid.push(c); else short++; }
+  for (const m of marks) if (m === 'W') { const c = pickOne(() => true); if (c) paid.push(c); else short++; }
+  return { paid, short };
+}
+const SPAREFIRST = (P) => (P.deck.length ? P.deck.pop() : P.discard.pop()); // past the hand: the deck, then the discard
+function bStartRound(G) {
+  const need = G.players.map((p) => G.cfg.hand - p.hand.length);
+  const out = G.players.map((p, i) => need[i] > p.deck.length + p.discard.length);
+  if (out[0] || out[1]) {
+    G.winner = out[0] && out[1] ? -1 : out[0] ? 1 : 0;
+    G.phase = 'over';
+    G.outReason = G.winner >= 0 ? `${G.players[1 - G.winner].name} can't draw back up to ${G.cfg.hand}` : 'both out';
+    if (G.winner === -1 && G.rounds.length) {
+      G.winner = G.rounds[G.rounds.length - 1].w; G.bothOut = true;
+      G.outReason = `Both players can't draw back up; ${G.players[G.winner].name} won the last clash`;
+    }
+    return G;
+  }
+  const reshuffled = [false, false];
+  G.players.forEach((p, i) => {
+    for (let k = 0; k < need[i]; k++) {
+      if (!p.deck.length) { p.deck = shuffle(p.discard, G.R); p.discard = []; p.reshuffles = (p.reshuffles || 0) + 1; reshuffled[i] = true; }
+      p.hand.push(p.deck.pop());
+    }
+  });
+  G.round++;
+  G.picks = [null, null];
+  G.phase = 'pick';
+  G.cur = { round: G.round, drew: need, reshuffled, tokenStart: G.token, markerStart: G.marker, meterStart: G.players.map((p) => p.meter.slice()), healthStart: G.players.map((p) => p.deck.length + p.discard.length + p.hand.length) };
+  return G;
+}
+function bReveal(G) {
+  const c = G.cur;
+  c.picks = G.picks.slice();
+  G.players.forEach((p, i) => { p.hand = p.hand.filter((h) => h.id !== c.picks[i].id); p.known.delete(c.picks[i].id); p.played.push(c.picks[i].type); });
+  // the winner is known at the reveal (costs don't change it), so the page shows it while costs are paid
+  const r = clash(c.picks[0], c.picks[1], G.token);
+  if (r.tokenUsed) G.token = 1 - G.token;
+  Object.assign(c, { w: r.w, why: r.why, tokenUsed: r.tokenUsed, x: c.picks[r.w].x });
+  c.cost = c.picks.map((k) => k.cost || 0);
+  c.meterPaid = [[], []]; c.short = [0, 0]; c.costHand = [0, 0]; c.costDeck = [0, 0]; c.costPaid = [[], []]; c.costOverflow = [[], []];
+  // a meter choice is needed only when there's more than one legal payment; otherwise it's paid at once
+  c.meterPending = [];
+  for (let i = 0; i < 2; i++) {
+    if (!c.cost[i]) continue;
+    const P = G.players[i], opts = payments(c.picks[i].marks, P.meter);
+    if (opts.length > 1) c.meterPending.push(i); else payFromMeter(G, i, opts[0] || []);
+  }
+  if (c.meterPending.length) { G.phase = 'meterpay'; return G; }
+  return afterMeter(G);
+}
+function payFromMeter(G, i, cards) {
+  const c = G.cur, P = G.players[i];
+  for (const x of cards) { const k = P.meter.findIndex((m) => m.id === x.id); if (k < 0) throw new Error('paid card not in meter'); P.meter.splice(k, 1); P.discard.push(x); c.meterPaid[i].push(x); }
+  c.short[i] = c.cost[i] - coverage(c.picks[i].marks, cards).covered;
+}
+// The meter payment chosen by player i (card ids from their meter).
+export function payMeter(G, i, ids) {
+  if (G.phase !== 'meterpay' || !G.cur.meterPending.includes(i)) throw new Error('not paying from meter');
+  const P = G.players[i], chosen = ids.map((id) => P.meter.find((m) => m.id === id));
+  if (chosen.some((x) => !x) || !validPayment(G.cur.picks[i].marks, P.meter, chosen)) throw new Error('not a legal payment');
+  payFromMeter(G, i, chosen);
+  G.cur.meterPending = G.cur.meterPending.filter((j) => j !== i);
+  if (!G.cur.meterPending.length) afterMeter(G);
+  return G;
+}
+function afterMeter(G) {
+  const c = G.cur;
+  for (let i = 0; i < 2; i++) { const n = Math.min(c.short[i], G.players[i].hand.length); c.costHand[i] = n; c.costDeck[i] = c.short[i] - n; }
+  c.costPending = [0, 1].filter((i) => c.costHand[i] > 0);
+  if (c.costPending.length) { G.phase = 'cost'; return G; }
+  return bResolve(G);
+}
+function bResolve(G) {
+  const c = G.cur, P = G.players;
+  for (let i = 0; i < 2; i++) for (let k = 0; k < c.costDeck[i] && (P[i].deck.length || P[i].discard.length); k++) { const d = SPAREFIRST(P[i]); P[i].removed.push(d); c.costOverflow[i].push(d); }
+  const w = c.w, l = 1 - w, Wc = c.picks[w];
+  const bf = P.map((p) => buffsOf(p.meter));
+  const count = countOf(Wc, P[w].meter), pressure = bf[w].has('pressure') ? 1 : 0;
+  let hit = Wc.x + count + pressure;
+  const guard = bf[l].has('guard') && hit > 0 ? 1 : 0;
+  hit -= guard;
+  const wall = wallMove(G.marker, w, Wc.type, G.cfg);
+  const grip = Wc.type === 'T' && bf[w].has('grip') ? 1 : 0;
+  if (grip) { wall.cash += 1; wall.hurt[l] += 1; }
+  G.marker = wall.marker;
+  const owe = [0, 0];
+  owe[l] = hit + wall.hurt[l];
+  owe[w] = wall.hurt[w];
+  const fromHand = [0, 1].map((i) => Math.min(owe[i], P[i].hand.length));
+  const fromDeck = [0, 1].map((i) => owe[i] - fromHand[i]);
+  Object.assign(c, { hit, count, pressure, guard, grip, wall, owe, fromHand, fromDeck, discarded: [[], []], buffsAtClash: bf.map((s) => [...s]), pending: [0, 1].filter((i) => fromHand[i] > 0) });
+  G.phase = c.pending.length ? 'discard' : bFinish(G);
+  return G;
+}
+function bDiscard(G, i, ids) {
+  const c = G.cur, P = G.players[i];
+  const cost = G.phase === 'cost' && c.costPending.includes(i);
+  if (!cost && (G.phase !== 'discard' || !c.pending.includes(i))) throw new Error('not discarding');
+  const n = cost ? c.costHand[i] : c.fromHand[i];
+  if (ids.length !== n) throw new Error('wrong number of discards');
+  for (const id of ids) {
+    const k = P.hand.findIndex((h) => h.id === id);
+    if (k < 0) throw new Error('discard not in hand');
+    const [d] = P.hand.splice(k, 1);
+    P.known.delete(d.id); P.removed.push(d); (cost ? c.costPaid : c.discarded)[i].push(d);
+  }
+  if (cost) { c.costPending = c.costPending.filter((j) => j !== i); if (!c.costPending.length) bResolve(G); return G; }
+  c.pending = c.pending.filter((j) => j !== i);
+  if (!c.pending.length) G.phase = bFinish(G);
+  return G;
+}
+function bFinish(G) {
+  const c = G.cur, P = G.players;
+  c.overflow = [[], []];
+  for (let i = 0; i < 2; i++) for (let k = 0; k < c.fromDeck[i] && (P[i].deck.length || P[i].discard.length); k++) { const d = SPAREFIRST(P[i]); P[i].removed.push(d); c.overflow[i].push(d); }
+  // both played cards join their meters; a 4th sends the oldest to the discard
+  c.meterOut = [null, null];
+  for (let i = 0; i < 2; i++) { P[i].meter.push(c.picks[i]); if (P[i].meter.length > 3) { const o = P[i].meter.shift(); P[i].discard.push(o); c.meterOut[i] = o; } }
+  // removed this clash (gone for good): the loss, any cash or splat, and any cost paid in health
+  c.lost = [0, 1].map((i) => c.owe[i] + c.costHand[i] + c.costDeck[i]);
+  c.meterEnd = P.map((p) => p.meter.length);
+  c.meterEndCards = P.map((p) => p.meter.slice());
+  c.markerEnd = G.marker;
+  c.deckEnd = P.map((p) => p.deck.length + p.discard.length - Math.max(0, G.cfg.hand - p.hand.length)); // health after drawing up
+  G.rounds.push(c);
+  return 'done';
+}
+function bView(G, i) {
+  const me = G.players[i], op = G.players[1 - i];
+  return {
+    me: i, hand: me.hand.slice(), myKnown: new Set(me.known), myDeck: me.deck.length + me.discard.length, myDiscard: [...me.discard, ...me.removed],
+    opDeck: op.deck.length + op.discard.length, opKnown: [], opHandSize: op.hand.length, opDiscard: [...op.discard, ...op.removed],
+    myMeter: me.meter.slice(), opMeter: op.meter.slice(), myDecklist: buffsDeck(), opDecklist: buffsDeck(),
+    round: G.round, myToken: G.token === i, opPlayed: op.played.slice(), marker: i === 0 ? G.marker : -G.marker, cfg: G.cfg,
+  };
+}
+// ---- the partners' value of a clash under the buffs rules (the sim's buffValue; bv 0.4, cw 0.3, wm 1, kw 0.03) ----
+const BV = 0.4, CW = 0.3;
+function bSide(v, me, card) {
+  const cache = (v._bc ||= new Map()), key = (me ? 'm' : 'o') + card.name;
+  let s = cache.get(key);
+  if (s) return s;
+  const meter = me ? v.myMeter : v.opMeter;
+  const hand = me ? v.hand.filter((h) => h.id !== card.id) : null;
+  const { paid, short } = card.cost ? payPick(meter, card, hand) : { paid: [], short: 0 };
+  const ids = new Set(paid.map((x) => x.id)), after = paid.length ? meter.filter((m) => !ids.has(m.id)) : meter;
+  s = { short, paidN: paid.length, after, buffs: buffsOf(after), hand };
+  cache.set(key, s);
+  return s;
+}
+function finisherOdds(v) {
+  const gone = new Set([...v.opDiscard, ...v.opMeter].map((c) => c.id));
+  const pool = v.opDecklist.filter((c) => !gone.has(c.id)), N = Math.max(1, pool.length), h = v.opHandSize;
+  return TYPES.map((t) => { const u = pool.filter((c) => c.count === t || (c.marks && c.marks.length >= 3 && c.type === t)).length; return [u ? 1 - Math.pow(1 - u / N, h) : 0, t]; });
+}
+function meterWorth(after, hand, odds) {
+  let val = BV * buffsOf(after).size;
+  const n = (t) => after.filter((c) => c.type === t).length;
+  if (hand) {
+    let best = 0;
+    for (const h of hand) { if (h.count) best = Math.max(best, n(h.count)); else if (h.marks && h.marks.length >= 3) best = Math.max(best, Math.min(h.marks.filter((m) => m === h.type).length, n(h.type))); }
+    val += CW * best;
+  } else if (odds) val += CW * Math.max(0, ...odds.map(([p, t]) => p * n(t)));
+  return val;
+}
+export function buffsValue(v, a, b, kw = KW) {
+  const L = v.cfg.track, S = [bSide(v, true, a), bSide(v, false, b)];
+  const r = clash(a, b, v.myToken ? 0 : 1), w = r.w, meW = w === 0, Wc = meW ? a : b, sw = S[w], sl = S[1 - w];
+  let hit = Wc.x + countOf(Wc, sw.after) + (sw.buffs.has('pressure') ? 1 : 0);
+  if (sl.buffs.has('guard') && hit > 0) hit--;
+  let myLoss = 1 + S[0].short - S[0].paidN + (meW ? 0 : hit), opLoss = 1 + S[1].short - S[1].paidN + (meW ? hit : 0);
+  const wm = wallMove(v.marker, w, Wc.type, v.cfg);
+  myLoss += wm.hurt[0]; opLoss += wm.hurt[1];
+  if (Wc.type === 'T' && sw.buffs.has('grip')) { if (meW) opLoss++; else myLoss++; }
+  const join = (after, card) => (after.length >= 3 ? [...after.slice(after.length - 2), card] : [...after, card]);
+  const myAfter = join(S[0].after, a), opAfter = join(S[1].after, b);
+  myLoss -= S[0].after.length + 1 - myAfter.length; opLoss -= S[1].after.length + 1 - opAfter.length; // overflow back to the discard
+  const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
+  if (meOut && opOut) return meW ? 1 : -1;
+  if (opOut) return 1;
+  if (meOut) return -1;
+  const odds = (v._fo ||= finisherOdds(v));
+  const myH = v.myDeck - myLoss + myAfter.length + meterWorth(myAfter, S[0].hand, null);
+  const opH = v.opDeck - opLoss + opAfter.length + meterWorth(opAfter, null, odds);
+  return 2 * winChanceF(myH, opH) - 1 + kw * wm.marker;
+}
+// ---- board notes under the buffs rules ---------------------------------------------------------------------
+// What a card costs player i now: { cost, meter (marks the meter covers), health (the rest, from hand then deck) }.
+function bCostNow(G, i, card) {
+  if (!card.cost) return { cost: 0, meter: 0, health: 0 };
+  const m = maxCover(card.marks, G.players[i].meter);
+  return { cost: card.cost, meter: m, health: card.cost - m };
+}
+export const marksText = (marks) => marks.map((m) => (m === 'W' ? 'any' : TYPE_NAME[m])).join(' + ');
+function bNotes(G, i) {
+  const me = G.players[i], op = G.players[1 - i], out = [];
+  const pos = i === 0 ? G.marker : -G.marker;
+  const hp = (p) => p.deck.length + p.discard.length;
+  const bfMe = buffsOf(me.meter), bfOp = buffsOf(op.meter);
+  const bl = (s) => [...s].map((k) => BUFF_INFO[k].name).join(', ');
+  out.push({ k: bfMe.size ? 'good' : '', t: bfMe.size ? `Your buffs now: ${[...bfMe].map((k) => `${BUFF_INFO[k].name} (${BUFF_INFO[k].text})`).join('; ')}. Paying a cost with a buff card gives it up for this clash.` : 'You have no buffs in your meter.' });
+  if (bfOp.size) out.push({ k: 'warn', t: `${op.name}'s buffs: ${bl(bfOp)}.${bfOp.has('guard') ? ' Your hits on them are 1 less.' : ''}${bfOp.has('pressure') ? ' Their winning hits are 1 more.' : ''}${bfOp.has('grip') ? ' Their Throw wins cash 1 more.' : ''}` });
+  // the meter's types: Supers ready, finisher counts
+  const ty = (p) => TYPES.map((t) => [t, p.meter.filter((c) => c.type === t).length]);
+  // a Super ready from their meter, if they may still hold it (not in their meter, discard or removed pile)
+  const gone = new Set([...op.discard, ...op.removed, ...op.meter].map((c) => c.id));
+  const opReady = ty(op).filter(([t, n]) => n >= 2 && buffsDeck().some((c) => c.type === t && c.cost >= 3 && !gone.has(c.id))).map(([t]) => t);
+  if (opReady.length) out.push({ k: 'warn', t: `${op.name}'s meter has ${opReady.map((t) => `2+ ${TYPE_NAME[t]}`).join(' and ')}: if they hold their ${opReady.map((t) => BUFFS_CARDS.find((c) => c[0] === t && c[2] === 'Super')[1]).join(' / ')}, their meter pays it all; their ${opReady.map((t) => TYPE_NAME[t]).join(' / ')} finisher would count 2.` });
+  const seen = new Set();
+  for (const c of me.hand.filter((h) => h.cost)) {
+    if (seen.has(c.name)) continue; seen.add(c.name);
+    const k = bCostNow(G, i, c), cnt = c.count ? me.meter.filter((x) => x.type === c.count).length : null;
+    const how = !k.health ? 'your meter pays it all' : k.meter ? `your meter pays ${k.meter}; ${k.health} from your hand (removed)` : `all ${k.health} from your hand (removed)`;
+    const fin = cnt === null ? '' : cnt ? ` ${cnt} ${TYPE_NAME[c.count]}${cnt > 1 ? 's' : ''} in your meter: +${c.x + Math.min(cnt, me.meter.length - 1)} if you pay its mark with another type${me.meter.length - 1 < cnt ? '' : ''}.` : ` No ${TYPE_NAME[c.count]}s in your meter: it hits +${c.x}.`;
+    out.push({ k: k.health ? 'warn' : 'good', t: `${c.name} (${marksText(c.marks)}): ${how}.${fin}` });
+    if (k.health > hp(me)) out.push({ k: 'bad', t: `Paying for ${c.name} would leave you out unless this clash knocks ${op.name} out too.` });
+  }
+  const cash = cashAt(G.marker, G.cfg);
+  out.push({ k: '', t: cash ? `A Throw win cashes ${cash} more (${cash + 1} with Grip) and sends the marker back to the centre.` : 'The marker is in the centre: a Throw win cashes nothing (1 with Grip).' });
+  if (G.cfg.splat) {
+    if (pos === -G.cfg.track) out.push({ k: 'bad', t: `You're at your wall: their Strike win, or your own Armour win, splats you for +${G.cfg.splat}.` });
+    if (pos === G.cfg.track) out.push({ k: 'good', t: `${op.name} is at their wall: your Strike win, or their Armour win, splats them for +${G.cfg.splat}.` });
+  }
+  out.push({ k: '', t: `Health: you ${hp(me)} (deck ${me.deck.length} + discard ${me.discard.length}), ${op.name} ${hp(op)}.` });
   out.push({ k: '', t: G.token === i ? 'You hold the advantage token: you win an exact speed tie.' : `${op.name} holds the advantage token.` });
   return out;
 }
