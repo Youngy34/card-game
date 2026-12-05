@@ -49,6 +49,10 @@ if (spec && spec.v2) cfg.marks = true;
 if (opt('--meter') === 'all') { cfg.meterAll = true; if (opt('--bv') != null) cfg.bv = +opt('--bv'); if (opt('--cw') != null) cfg.cw = +opt('--cw'); if (opt('--wm') != null) cfg.wm = +opt('--wm'); }
 // Winner discards (2 Dec): --windiscard (the winner's card is used up too) --hitplus N (every hit +N)
 // --lastwinner (if both are out, the last clash's winner wins)
+// Positional buffs (5 Dec): --zb Z0|Z1|Z2|C (C: no track, a Throw win removes +1); --zsh c,a1,a2 (the share of clashes
+// with |marker| 0, 1, 2 from the Sound mirror, for +nowall's averages)
+if (opt('--zb')) { cfg.zb = opt('--zb'); if (cfg.zb === 'C') cfg.noTrack = true; }
+if (opt('--zsh')) cfg.zsh = opt('--zsh').split(',').map(Number);
 if (args.includes('--windiscard')) cfg.winDiscard = true;
 if (opt('--hitplus') != null) cfg.hitPlus = +opt('--hitplus');
 if (args.includes('--lastwinner')) cfg.lastWinner = true;
@@ -163,7 +167,32 @@ function buffStats(sets, tot) {
   out.push(`  marks paid from hand ${(handPaid / tot / 2).toFixed(2)} a player a game; Super held and ready from meter ${pct(supReady / Math.max(1, supHeld))} of ${supHeld} hand-rounds; Supers paid in full from meter ${pct(supFull / Math.max(1, supPlays))} of ${supPlays}`);
   for (const nm of Object.keys(combo)) { const c = combo[nm]; out.push(`  ${nm}: ${(c[4] / tot / 2).toFixed(2)} plays a player a game; count 0 / 1 / 2 / 3+: ${[0, 1, 2, 3].map((k) => pct(c[k] / Math.max(1, c[4]))).join(' / ')}; count 1+ ${pct((c[1] + c[2] + c[3]) / Math.max(1, c[4]))}, 2+ ${pct((c[2] + c[3]) / Math.max(1, c[4]))}; wins when counting ${pct(comboWin[nm][0] / Math.max(1, comboWin[nm][1]))}`); }
   out.push(`  fired a game: ${Object.entries(fired).sort().map(([k, n]) => `${k} ${(n / tot).toFixed(2)}`).join(', ')}`);
+  if (cfg.zb) out.push(zoneStats(sets, tot, fired));
   return out.join('\n');
+}
+// Positional buffs (5 Dec): where the marker sits, the type mix by zone (both players pooled, from each player's side),
+// cards removed by the track (cash + splats; arm C: the flat Throw +1s), and each zone buff's live share while in meter.
+function zoneStats(sets, tot, fired) {
+  const at = [0, 0, 0], mix = { back: { P: 0, B: 0, G: 0, n: 0 }, centre: { P: 0, B: 0, G: 0, n: 0 }, press: { P: 0, B: 0, G: 0, n: 0 } };
+  let clashes = 0, track = 0, cashN = 0, splatN = 0, decided = 0, trackDecided = 0;
+  for (const [gs] of sets) for (const g of gs) {
+    for (const e of g.log) {
+      clashes++;
+      const m0 = e.wallBefore ?? 0;
+      at[Math.min(2, Math.abs(m0))]++;
+      for (let i = 0; i < 2; i++) { const mi = i === 0 ? m0 : -m0, z = mi > 0 ? 'press' : mi < 0 ? 'back' : 'centre', t = e.picks[i].type; mix[z][t]++; mix[z].n++; }
+      const s = e.wall;
+      if (s && s.hurt) { track += s.hurt[0] + s.hurt[1]; if (s.cash) cashN++; if (s.splat != null) splatN++; }
+    }
+    // games the track decided: the loser's last removal came from the track alone (the hit alone wouldn't have finished them)
+    // games the track decided: without the last clash's track removals the loser would still have had 5 cards to draw from
+    if (g.winner >= 0) { decided++; const e = g.log[g.log.length - 1], l = 1 - g.winner, P = g.g.players[l]; const h = P.deck.length + P.recyc.length + P.hand.length; if (e && e.wall && e.wall.hurt && e.wall.hurt[l] > 0 && h < 5 && h + e.wall.hurt[l] >= 5) trackDecided++; }
+  }
+  const sh = (r) => ['P', 'B', 'G'].map((t) => ({ P: 'S', B: 'T', G: 'A' }[t] + ' ' + pct(r[t] / Math.max(1, r.n)))).join(' / ') + ` (${r.n})`;
+  const sw = (mix.press.P / Math.max(1, mix.press.n) - mix.back.P / Math.max(1, mix.back.n)) * 100;
+  const live = ['Pressure', 'Brace', 'Clinch'].map((b) => `${b === 'Brace' ? 'Guard' : b === 'Clinch' ? 'Grip' : b} ${pct((fired['live_' + b] || 0) / Math.max(1, fired['in_' + b] || 0))} of ${((fired['in_' + b] || 0) / tot).toFixed(2)} clash-players a game`).join(', ');
+  return `  zones (${cfg.zb}): marker |0| ${pct(at[0] / clashes)}, |1| ${pct(at[1] / clashes)}, |2| ${pct(at[2] / clashes)}; type mix back ${sh(mix.back)}; centre ${sh(mix.centre)}; press ${sh(mix.press)}; Strike swing press − back ${sw.toFixed(1)} pts
+  zones: cards removed by the track ${(track / tot).toFixed(2)} a game (cashes ${(cashN / tot).toFixed(2)}, splats ${(splatN / tot).toFixed(2)} a game); games the track decided (the loser survives without the last clash's track removal) ${pct(trackDecided / Math.max(1, decided))}; buffs live in meter: ${live}`;
 }
 function mirrorStats(kind, n, seed) {
   let games;

@@ -175,6 +175,22 @@ wdDecks.v21_30 = { v2: V21_CARDS };
 export const V21C_CARDS = V21_CARDS.map((c) => (c[0] === 'Clinch' ? ['Clinch', 'B', 4, 1, '', 2, 'Clinch'] : c));
 wdDecks.v21c_30 = { v2: V21C_CARDS };
 wdDecks.v21c_30_plain_clinch = { v2: V21C_CARDS, plain: ['Clinch'] };
+wdDecks.v21c_30_plain_jab = { v2: V21C_CARDS, plain: ['Jab'] };
+wdDecks.v21c_30_plain_brace = { v2: V21C_CARDS, plain: ['Brace'] };
+// ---- positional buffs (5 Dec): cfg.zb 'Z0' | 'Z1' | 'Z2' | 'C' -----------------------------------------------
+// Zones from a player's own side (mi: the marker from that side, + = towards the opponent's wall), read at the reveal:
+// press mi >= 1, centre 0, back mi <= -1. Each buff's size by arm and zone (0 = off):
+//   Z0 / C: 1 everywhere (Pressure hit +1, Grip cash +1, Guard hit -1). Z1: 2 in its zone, else 0. Z2: 2 in its zone, else 1.
+// Pressure's zone is press, Guard's (internal 'Brace') back, Grip's (internal 'Clinch') the centre.
+// Grip's size is added to the cash (Z1 centre: 0 + 2 = 2 flat; Z2: centre 2, elsewhere distance + 1).
+export const ZONE_OF = { Pressure: 'press', Brace: 'back', Clinch: 'centre' };
+export const zoneName = (mi) => (mi > 0 ? 'press' : mi < 0 ? 'back' : 'centre');
+export function zoneDist(buff, mi) { const z = ZONE_OF[buff]; return z === 'press' ? Math.max(0, 1 - mi) : z === 'back' ? Math.max(0, mi + 1) : Math.abs(mi); }
+export function zoneMult(arm, buff, mi) {
+  if (!ZONE_OF[buff] || !arm || arm === 'Z0' || arm === 'C') return 1;
+  const live = zoneDist(buff, mi) === 0;
+  return arm === 'Z1' ? (live ? 2 : 0) : live ? 2 : 1;
+}
 for (const [k, nm] of Object.entries({ jab: 'Jab', clinch: 'Clinch', brace: 'Brace', rush: 'Rush', cgrab: 'Command Grab', counter: 'Counter' })) wdDecks[`v21_30_plain_${k}`] = { v2: V21_CARDS, plain: [nm] };
 // Can the meter pay this card's whole cost (no shortfall)?
 export function covers(card, meter) {
@@ -211,7 +227,7 @@ const paysTwo = (c) => buffName(c) === 'Bulwark' && !c.plain;
 // Deck v2 (marks): coloured marks first, each with the least useful meter card of its type; then white marks with
 // the least useful card left. Keep score: a card of the type the played finisher counts (4), of a type a held
 // finisher counts (2), of a held Super's type (1); a buff (newest copy only) +1; oldest first. Uncovered marks: short.
-function payMarks(meter, marks, played, hand, R) {
+function payMarks(meter, marks, played, hand, R, bw) {
   const left = meter.map((card, i) => ({ card, i }));
   const keep = {};
   const add = (t, k) => { keep[t] = Math.max(keep[t] || 0, k); };
@@ -221,7 +237,7 @@ function payMarks(meter, marks, played, hand, R) {
   }
   const newest = new Map();
   meter.forEach((x, i) => { if (hasBuff(x)) newest.set(buffName(x), i); });
-  const score = (o) => (R ? R() : (keep[o.card.type] || 0) + (hasBuff(o.card) && newest.get(buffName(o.card)) === o.i ? 1 : 0) + 0.01 * o.i);
+  const score = (o) => (R ? R() : (keep[o.card.type] || 0) + (hasBuff(o.card) && newest.get(buffName(o.card)) === o.i ? (bw ? bw(buffName(o.card)) : 1) : 0) + 0.01 * o.i);
   const pick = (ok) => {
     let b = -1, bs = Infinity;
     for (let k = 0; k < left.length; k++) { if (!ok(left[k].card)) continue; const sc = score(left[k]); if (sc < bs) { bs = sc; b = k; } }
@@ -233,12 +249,13 @@ function payMarks(meter, marks, played, hand, R) {
   for (const m of marks) if (m === 'W') { const c = pick(() => true); if (c) paid.push(c); else short++; }
   return { paid, short };
 }
-export function payPick(meter, c, played, hand, R) {
+// bw (5 Dec, positional buffs): the keep weight of a buff (default 1), so a buff that isn't live is paid first.
+export function payPick(meter, c, played, hand, R, bw) {
   if (played && played.marks) {
     // Grip (v2.1, read at the reveal): one coloured mark becomes white
     let marks = played.marks;
     if (buffsOf(meter).has('Grip')) { const k = marks.findIndex((m) => m !== 'W'); if (k >= 0) marks = marks.map((m, i) => (i === k ? 'W' : m)); }
-    return payMarks(meter, marks, played, hand, R);
+    return payMarks(meter, marks, played, hand, R, bw);
   }
   const left = meter.map((card, i) => ({ card, i }));
   const paid = [];
@@ -252,7 +269,7 @@ export function payPick(meter, c, played, hand, R) {
   const kCG = fin('Command Grab'), kRush = fin('Rush');
   const newest = new Map();
   meter.forEach((x, i) => { if (hasBuff(x)) newest.set(buffName(x), i); });
-  const score = ({ card, i }) => (card.name === 'Command Grab' ? kCG : 0) + (card.name === 'Jab' ? kRush : 0) + (hasBuff(card) && newest.get(buffName(card)) === i ? 1 : 0) + 0.01 * i;
+  const score = ({ card, i }) => (card.name === 'Command Grab' ? kCG : 0) + (card.name === 'Jab' ? kRush : 0) + (hasBuff(card) && newest.get(buffName(card)) === i ? (bw ? bw(buffName(card)) : 1) : 0) + 0.01 * i;
   if (need >= 2) { const k = left.findIndex((o) => paysTwo(o.card)); if (k >= 0) { paid.push(left.splice(k, 1)[0].card); need -= 2; } }
   left.sort((a, b) => score(a) - score(b));
   while (need > 0 && left.length) { const o = left.shift(); paid.push(o.card); need -= paysTwo(o.card) ? 2 : 1; }
@@ -990,6 +1007,7 @@ export function closeMeters(g) {
 }
 function resolveMeterAll(g, bots, picks, entry, R, cfg) {
   const P = g.players, cards = picks.map((m) => (m.cards ? m.cards[0] : m)), cap = cfg.meterCap ?? 3;
+  const arm = cfg.zb || null, mk0 = g.marker, side = (i) => (i === 0 ? mk0 : -mk0); // zones read at the reveal
   P.forEach((p, i) => { p.hand = p.hand.filter((c) => c.id !== cards[i].id); p.known.delete(cards[i].id); p.minfo ||= new Map(); p.mlog ||= []; });
   entry.meterBefore = P.map((p) => p.charge.length);
   entry.meterCards = P.map((p) => p.charge.slice());
@@ -1017,6 +1035,8 @@ function resolveMeterAll(g, bots, picks, entry, R, cfg) {
   }
   // 2. the clash, on the buffs left after paying
   const bf = P.map((p) => buffsOf(p.charge));
+  // positional buffs: per player, each distinct zone buff in meter after paying, and whether it's in its zone
+  if (arm) for (let i = 0; i < 2; i++) for (const b of bf[i]) if (ZONE_OF[b]) { fire(g, 'in_' + b); if (zoneDist(b, side(i)) === 0) fire(g, 'live_' + b); }
   const rk = cards.map((c, i) => buffRank(c, bf[i]));
   cards.forEach((c, i) => { if (rk[i] !== c.rank) fire(g, c.name === 'Straight' ? 'jabSpeed' : 'straightSpeed'); });
   let w, tokenUsed = false, parry = false;
@@ -1034,20 +1054,27 @@ function resolveMeterAll(g, bots, picks, entry, R, cfg) {
   const bonus = countBonus(Wc, P[w].charge, Lc);
   let hit = Wc.x + bonus;
   if (bonus && !Wc.plain) fire(g, Wc.name === 'Rush' ? 'rush' : Wc.name === 'Command Grab' ? 'cgrab' : 'counter');
-  if (bf[w].has('Pressure')) { hit++; fire(g, 'pressure'); } // v2: Jab's Pressure, the hit +1 (Guard can cancel it)
-  const braced = bf[l].has('Brace') && hit > 0;
-  if (braced) { hit--; fire(g, 'brace'); }
+  // v2: Jab's Pressure, the hit +1 (Guard can cancel it). Positional buffs (5 Dec): the size by arm and zone.
+  if (bf[w].has('Pressure')) { const k = zoneMult(arm, 'Pressure', side(w)); if (k) { hit += k; fire(g, 'pressure'); if (arm) fire(g, 'pressure@' + zoneName(side(w)) + k); } }
+  const gk = bf[l].has('Brace') ? zoneMult(arm, 'Brace', side(l)) : 0;
+  const braced = gk > 0 && hit > 0;
+  if (braced) { const cut = Math.min(gk, hit); hit -= cut; fire(g, 'brace'); if (arm) fire(g, 'brace@' + zoneName(side(l)) + gk); }
   // combos: the count on each played finisher (win or lose), for the stats
   entry.combo = cards.map((c, i) => (!c.plain && (c.count || ((c.name === 'Rush' || c.name === 'Command Grab') && !('buff' in c))) ? { name: c.name, n: countBonus(c, P[i].charge, null), won: i === w } : null));
   const took = removeN(g, l, hit, bots, R);
   // 4. the wall
   entry.pushN = Wc.type === 'P' && bf[w].has('Haymaker') ? 2 : 1;
-  entry.cashPlus = Wc.type === 'B' && bf[w].has('Clinch') ? 1 : 0;
+  entry.cashPlus = Wc.type === 'B' && bf[w].has('Clinch') ? zoneMult(arm, 'Clinch', side(w)) : 0;
   if (entry.pushN === 2) fire(g, 'haymakerPush');
-  if (entry.cashPlus) fire(g, 'clinchCash');
+  if (entry.cashPlus) { fire(g, 'clinchCash'); if (arm) fire(g, 'clinch@' + zoneName(side(w)) + entry.cashPlus); }
   const res = { w, tokenUsed, parry, dmg: w === 0 ? [0, hit] : [hit, 0], heal: [0, 0], hit, bonus, braced };
   entry.res = res; entry.dmg = took;
-  wallAfter(g, picks, res, entry, cfg, bots, R);
+  if (cfg.noTrack) {
+    // arm C (5 Dec): no track. A Throw win removes +1 (Grip: +1 more); not part of the hit, so Guard doesn't cut it.
+    const hurt = [0, 0];
+    if (Wc.type === 'B') { hurt[l] = 1 + entry.cashPlus; removeN(g, l, hurt[l], bots, R); }
+    entry.wall = { cash: hurt[l], splat: null, self: false, hurt, after: 0, flat: true };
+  } else wallAfter(g, picks, res, entry, cfg, bots, R);
   // 5. both played cards join their meters
   P.forEach((p, i) => {
     p.charge.push(cards[i]); p.minfo.set(cards[i].id, { in: g.round });

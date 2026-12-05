@@ -12,7 +12,7 @@
 //           Break its heaviest, Guard any. Sound discards. No reading.
 //  heavy / light — always the heaviest / lightest card (lazy). Sound discards.
 //  random — random card, random discards, random heal.
-import { TYPES, BEATS, clash, movesOf, single, playable, zoneBoost, buffsOf, effCost, buffRank, countBonus, payPick, covers } from './engine.mjs';
+import { TYPES, BEATS, clash, movesOf, single, playable, zoneBoost, buffsOf, effCost, buffRank, countBonus, payPick, covers, ZONE_OF, zoneDist, zoneMult } from './engine.mjs';
 
 // ---- win-chance table over deck counts (health) -------------------------------------------
 const DIST = [
@@ -168,9 +168,42 @@ function finisherOdds(v) {
   if (pool.some((c) => c.marks || 'buff' in c)) return TYPES.map((t) => [p((c) => c.count === t || (c.marks && c.marks.length >= 3 && c.type === t)), (m) => m.filter((c) => c.type === t).length]);
   return [[p((c) => c.name === 'Command Grab'), (m) => m.filter((c) => c.name === 'Command Grab').length], [p((c) => c.name === 'Rush'), (m) => m.filter((c) => c.name === 'Jab').length]];
 }
+// ---- positional buffs (5 Dec) ----------------------------------------------------------------------
+// Liveness weight of a buff whose zone is d marker steps away: 1 in it, 0.5 one step away, 0.25 otherwise.
+const LIVE_W = (d) => (d === 0 ? 1 : d === 1 ? 0.5 : 0.25);
+// Marker distribution from a player's side (cfg.zsh = [share |m| = 0, 1, 2], measured from the Sound mirror; each
+// non-zero value split evenly between the two sides).
+function markerDist(cfg) {
+  const [c, a1, a2] = cfg.zsh || [0.45, 0.35, 0.2];
+  return [[-2, a2 / 2], [-1, a1 / 2], [0, c], [1, a1 / 2], [2, a2 / 2]];
+}
+// Meter-value weight of a buff at marker mi (my side): Z0 / C 1; Z1 its liveness; Z2 (1 + liveness) / 2.
+function zoneWeight(arm, b, mi) {
+  if (!ZONE_OF[b] || !arm || arm === 'Z0' || arm === 'C') return 1;
+  const p = LIVE_W(zoneDist(b, mi));
+  return arm === 'Z1' ? p : (1 + p) / 2;
+}
+// A buff's weight and its expected size for a bot that ignores the track (+nowall): averaged over the marker distribution.
+function blindAvg(cfg, f) { return markerDist(cfg).reduce((s, [m, q]) => s + q * f(m), 0); }
+function buffW(cfg, ev, b, mi) {
+  const arm = cfg.zb;
+  if (ev.noWall && arm) return blindAvg(cfg, (m) => zoneWeight(arm, b, m));
+  return zoneWeight(arm, b, mi);
+}
+function buffK(cfg, ev, b, mi) {
+  const arm = cfg.zb;
+  if (ev.noWall && arm) return blindAvg(cfg, (m) => zoneMult(arm, b, m));
+  return zoneMult(arm, b, mi);
+}
+// Payment keep weight: liveness at the reveal (all live for +nowall and Z0).
+export function payWeight(cfg, ev, mi) {
+  const arm = cfg.zb;
+  if (!arm || arm === 'Z0' || arm === 'C' || (ev && ev.noWall)) return null;
+  return (b) => zoneWeight(arm, b, mi);
+}
 function buffSide(v, me, card, ev) {
   const cache = (v._bc ||= new Map());
-  const key = (me ? 'm' : 'o') + card.name + (card.plain ? 'p' : '') + (ev.noBuff ? 'n' : '') + (ev.noOpMeter ? 'x' : '');
+  const key = (me ? 'm' : 'o') + card.name + (card.plain ? 'p' : '') + (ev.noBuff ? 'n' : '') + (ev.noOpMeter ? 'x' : '') + (ev.noWall ? 'w' : '');
   let s = cache.get(key);
   if (s) return s;
   const meter = (me ? v.myChargeCards : v.opChargeCards) || [];
@@ -185,7 +218,7 @@ function buffSide(v, me, card, ev) {
   } else {
     const c = effCost(card, meter);
     const hand = me ? v.hand.filter((h) => h.id !== card.id) : null;
-    const { paid, short } = c ? payPick(meter, c, card, hand) : { paid: [], short: 0 };
+    const { paid, short } = c ? payPick(meter, c, card, hand, null, payWeight(v.cfg, ev, me ? v.marker : -v.marker)) : { paid: [], short: 0 };
     const ids = new Set(paid.map((x) => x.id));
     const after = paid.length ? meter.filter((m) => !ids.has(m.id)) : meter;
     const buffs = buffsOf(after);
@@ -194,10 +227,12 @@ function buffSide(v, me, card, ev) {
   cache.set(key, s);
   return s;
 }
-function meterWorth(after, hand, odds, ev, cfg) {
+function meterWorth(after, hand, odds, ev, cfg, mi = 0) {
   if (ev.noBuff) return 0;
   const bv = ev.bv ?? cfg.bv ?? 0.2, cw = ev.cw ?? cfg.cw ?? 0.3;
-  let val = bv * buffsOf(after).size;
+  // positional buffs: each distinct buff weighted by its chance of being live next clash (mi: the marker after this clash)
+  let val = 0;
+  for (const b of buffsOf(after)) val += bv * buffW(cfg, ev, b, mi);
   if (hand) {
     // combo potential: the best count a held card would get (v2: finishers count their type; a Super, its type up to
     // its coloured marks; v1: Command Grab counts Command Grabs, Rush counts Jabs)
@@ -228,19 +263,25 @@ function buffValue(v, a, b, cfg, ev) {
   }
   const meW = w === 0, Wc = meW ? A : B, Lc = meW ? B : A, sw = S[w], sl = S[1 - w];
   let hit = Wc.x + (ev.noBuff || sw.blind ? 0 : countBonus(Wc, sw.after, Lc));
-  if (sw.buffs.has('Pressure')) hit++;
-  if (sl.buffs.has('Brace') && hit > 0) hit--;
+  // positional buffs (5 Dec): sizes read at the current zone (+nowall: averaged over where the marker might be)
+  const mw = meW ? v.marker : -v.marker, ml = -mw;
+  if (sw.buffs.has('Pressure')) hit += buffK(cfg, ev, 'Pressure', mw);
+  if (sl.buffs.has('Brace') && hit > 0) hit = Math.max(0, hit - buffK(cfg, ev, 'Brace', ml));
   let myLoss = 1 + S[0].short - S[0].paidN + (meW ? 0 : hit), opLoss = 1 + S[1].short - S[1].paidN + (meW ? hit : 0);
-  // the wall (v.marker + = towards their wall)
-  let m = v.marker;
-  if (Wc.type === 'P') {
+  // the wall (v.marker + = towards their wall). +nowall under the buffs rules (5 Dec): the marker is treated as always
+  // at the centre and the track does nothing (no moves, cash, splats or kw); a Grip buff still counts at its average size.
+  const blindW = ev.noWall && cfg.zb;
+  let m = blindW ? 0 : v.marker;
+  if (blindW || cfg.noTrack) {
+    if (Wc.type === 'B') { const g = sw.buffs.has('Clinch') ? buffK(cfg, ev, 'Clinch', mw) : 0, add = (cfg.noTrack ? 1 : 0) + g; if (meW) opLoss += add; else myLoss += add; }
+  } else if (Wc.type === 'P') {
     m += (sw.buffs.has('Haymaker') ? 2 : 1) * (meW ? 1 : -1);
     if (m > L) { opLoss++; m = L; } else if (m < -L) { myLoss++; m = -L; }
   } else if (Wc.type === 'G') {
     m += meW ? -1 : 1;
     if (m > L) { opLoss++; m = L; } else if (m < -L) { myLoss++; m = -L; }
   } else {
-    const cash = Math.abs(m) + (sw.buffs.has('Clinch') ? 1 : 0);
+    const cash = Math.abs(m) + (sw.buffs.has('Clinch') ? buffK(cfg, ev, 'Clinch', mw) : 0);
     if (meW) opLoss += cash; else myLoss += cash;
     m = 0;
   }
@@ -253,9 +294,9 @@ function buffValue(v, a, b, cfg, ev) {
   if (opOut) return 1;
   if (meOut) return -1;
   const odds = ev.noBuff || ev.noOpMeter ? null : (v._fo ||= finisherOdds(v));
-  const myH = v.myDeck - myLoss + wm * myAfter.length + meterWorth(myAfter, S[0].hand || v.hand, null, ev, cfg);
-  const opH = v.opDeck - opLoss + wm * opAfter.length + meterWorth(opAfter, null, odds, ev, cfg);
-  return 2 * winChanceF(myH, opH) - 1 + kw * m;
+  const myH = v.myDeck - myLoss + wm * myAfter.length + meterWorth(myAfter, S[0].hand || v.hand, null, ev, cfg, m);
+  const opH = v.opDeck - opLoss + wm * opAfter.length + meterWorth(opAfter, null, odds, ev, cfg, -m);
+  return 2 * winChanceF(myH, opH) - 1 + (blindW ? 0 : kw * m);
 }
 function wallValue(v, a, b, cfg, ev) {
   if (cfg.meterAll) return buffValue(v, a, b, cfg, ev);
@@ -1037,6 +1078,7 @@ export function makeBot(kind, opts = {}) {
   // otherwise the base bot's choice. Separates Super timing from alwayscost's blind cost-1 plays.
   if (mods.includes('alwayssup')) { const ch = bot.choose; bot.choose = (v, R) => { const m = v.myChargeCards || []; const pays = m.reduce((s, c) => s + (c.name === 'Bulwark' && !c.plain ? 2 : 1), 0); const c = v.hand.find((x) => (x.cost || 0) >= 3 && (x.marks ? covers(x, m) : effCost(x, m) <= pays)); return c || ch(v, R); }; }
   const randPay = base === 'random' || o.noBuff;
-  bot.pay = (v, c, card, R) => payPick(v.myChargeCards, c, card, v.hand, randPay ? R : null);
+  // payment: the heuristic, keeping live buffs over dead ones under positional buffs (+nowall pays as if all were live)
+  bot.pay = (v, c, card, R) => payPick(v.myChargeCards, c, card, v.hand, randPay ? R : null, randPay ? null : payWeight(v.cfg, o, v.marker));
   return bot;
 }
