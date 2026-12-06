@@ -26,3 +26,10 @@ New bot behaviour (all arms): buffs sized at the current zone for this clash; me
 its liveness next clash (1 in its zone, 0.5 one step away, 0.25 otherwise; Z2: (1 + that) / 2); payment keeps live buffs
 over dead ones. `+nowall` under these rules: the marker treated as always at the centre, no cash, splats or kw; buffs at
 their average size and weight over the measured marker spread; pays as if all buffs were live.
+
+## 6 December: arm N (no universal type uses)
+
+Mark's decision (6 December, 14:37): no universal use for any type. Arm N (`--zb N`): no track and no Throw bonus;
+Grip (Clinch) = your Throw wins remove +1. Predictions: `../../PREDICTIONS-notypes.md` (`3ba83b5`). Code `a5e33af`.
+`run3.sh`: N's mirror, exploiter ladder and per-card runs, plus arm C's missing rungs (Reader, `+nometer`, exploiter v
+Sound) and per-card runs. Write-up: project doc `claude/deck-health no type uses test (6 Dec).md`.

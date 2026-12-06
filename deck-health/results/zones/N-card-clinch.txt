@@ -1,0 +1,12 @@
+sound v sound (v21c_30_plain_clinch): sound wins 50.2% (±4.0), draws 0.0%, rounds 16.2, 600 games; plays Strike/Throw/Armour — A 32% / 34% / 34%, B 36% / 32% / 32%
+  Supers a game A 2.04, B 2.34; costed A 4.67, B 4.81; swing (5+) 7.1%; set-ups a game A 0.00 (used 0.00), B 0.00 (used 0.00); games with a reshuffle 100%
+  comebacks (behind on cards left after round 6, then won) 30.7% of 557; hands missing a type at the reveal 31.0%; swing by cards removed (one clash removes 5+ / 4+ from a player) 4.1% / 20.1%
+  buff cards in meter: 2.61 clashes, spent 31.2% / pushed 52.5% / end 16.3% (5392); every card: 1.97 clashes, spent 43.8% / pushed 39.9% / end 16.3%
+  by card: Jab 2.7/28.7%sp, Brace 2.8/28.4%sp, Clinch 2.3/38.2%sp, Suplex 1.8/47.4%sp, Bulwark 1.7/50.2%sp, Haymaker 1.8/49.1%sp, Hip Toss 1.8/48.8%sp, Rush 1.6/54.1%sp, Command Grab 1.7/49.1%sp, Counter 1.6/54.4%sp, Parry 1.7/51.7%sp, Straight 1.8/48.5%sp, Giant Swing 1.7/43.0%sp, Rising Fury 1.7/40.0%sp, Unstoppable 1.7/39.6%sp, Shove 1.9/47.1%sp, Snap Kick 1.7/57.2%sp, Block 1.8/53.2%sp
+  marks paid from hand 2.04 a player a game; Super held and ready from meter 15.0% of 15354 hand-rounds; Supers paid in full from meter 30.3% of 2628
+  Counter: 0.84 plays a player a game; count 0 / 1 / 2 / 3+: 26.0% / 57.3% / 16.7% / 0.0%; count 1+ 74.0%, 2+ 16.7%; wins when counting 39.9%
+  Command Grab: 0.85 plays a player a game; count 0 / 1 / 2 / 3+: 38.1% / 48.7% / 13.2% / 0.0%; count 1+ 61.9%, 2+ 13.2%; wins when counting 34.3%
+  Rush: 0.86 plays a player a game; count 0 / 1 / 2 / 3+: 26.9% / 56.8% / 16.3% / 0.0%; count 1+ 73.1%, 2+ 16.3%; wins when counting 40.4%
+  fired a game: brace 4.41, brace@centre1 4.41, cgrab 0.36, clinch@centre1 0.50, clinchCash 0.50, counter 0.49, in_Brace 8.64, in_Clinch 3.84, in_Pressure 8.74, live_Clinch 3.84, pressure 4.25, pressure@centre1 4.25, rush 0.51
+  zones (N): marker |0| 100.0%, |1| 0.0%, |2| 0.0%; type mix back S 0.0% / T 0.0% / A 0.0% (0); centre S 33.9% / T 33.1% / A 33.1% (19426); press S 0.0% / T 0.0% / A 0.0% (0); Strike swing press − back 0.0 pts
+  zones: cards removed by the track 0.50 a game (cashes 0.50, splats 0.00 a game); games the track decided (the loser survives without the last clash's track removal) 1.8%; buffs live in meter: Pressure 0.0% of 8.74 clash-players a game, Guard 0.0% of 8.64 clash-players a game, Grip 100.0% of 3.84 clash-players a game
