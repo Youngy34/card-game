@@ -5,7 +5,7 @@ import { DECKS, playGame, rng } from './engine.mjs';
 import { makeBot } from './bots.mjs';
 
 const [seed = 1, A = 'sound', B = 'sound', deck = 'b30', zb = null] = process.argv.slice(2); // deck v2: v2_30; positional buffs (5 Dec): v21c_30 Z1
-const cfg = { heal: false, token: true, wall: true, wallTrack: 2, costs: true, meterAll: true, meterCap: 3, lastWinner: true, piles: true, bv: 0.4, marks: !!DECKS[deck].v2, ...(zb ? { zb, noTrack: zb === 'C' } : {}) };
+const cfg = { heal: false, token: true, wall: true, wallTrack: 2, costs: true, meterAll: true, meterCap: 3, lastWinner: true, piles: true, bv: 0.4, marks: !!DECKS[deck].v2, ...(zb ? { zb, noTrack: zb === 'C' || zb === 'N' } : {}) };
 const g = playGame(DECKS[deck], [makeBot(A), makeBot(B)], rng(+seed), cfg);
 const nm = (c) => `${c.name}${c.plain ? '*' : ''}`;
 const T = { P: 'S', B: 'T', G: 'A' };

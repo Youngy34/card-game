@@ -51,7 +51,8 @@ if (opt('--meter') === 'all') { cfg.meterAll = true; if (opt('--bv') != null) cf
 // --lastwinner (if both are out, the last clash's winner wins)
 // Positional buffs (5 Dec): --zb Z0|Z1|Z2|C (C: no track, a Throw win removes +1); --zsh c,a1,a2 (the share of clashes
 // with |marker| 0, 1, 2 from the Sound mirror, for +nowall's averages)
-if (opt('--zb')) { cfg.zb = opt('--zb'); if (cfg.zb === 'C') cfg.noTrack = true; }
+// N (6 Dec): no track and no type bonus (Grip: Throw wins remove +1)
+if (opt('--zb')) { cfg.zb = opt('--zb'); if (cfg.zb === 'C' || cfg.zb === 'N') cfg.noTrack = true; }
 if (opt('--zsh')) cfg.zsh = opt('--zsh').split(',').map(Number);
 if (args.includes('--windiscard')) cfg.winDiscard = true;
 if (opt('--hitplus') != null) cfg.hitPlus = +opt('--hitplus');

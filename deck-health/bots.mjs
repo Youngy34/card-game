@@ -179,7 +179,7 @@ function markerDist(cfg) {
 }
 // Meter-value weight of a buff at marker mi (my side): Z0 / C 1; Z1 its liveness; Z2 (1 + liveness) / 2.
 function zoneWeight(arm, b, mi) {
-  if (!ZONE_OF[b] || !arm || arm === 'Z0' || arm === 'C') return 1;
+  if (!ZONE_OF[b] || (arm !== 'Z1' && arm !== 'Z2')) return 1;
   const p = LIVE_W(zoneDist(b, mi));
   return arm === 'Z1' ? p : (1 + p) / 2;
 }
@@ -198,7 +198,7 @@ function buffK(cfg, ev, b, mi) {
 // Payment keep weight: liveness at the reveal (all live for +nowall and Z0).
 export function payWeight(cfg, ev, mi) {
   const arm = cfg.zb;
-  if (!arm || arm === 'Z0' || arm === 'C' || (ev && ev.noWall)) return null;
+  if ((arm !== 'Z1' && arm !== 'Z2') || (ev && ev.noWall)) return null;
   return (b) => zoneWeight(arm, b, mi);
 }
 function buffSide(v, me, card, ev) {
@@ -273,7 +273,7 @@ function buffValue(v, a, b, cfg, ev) {
   const blindW = ev.noWall && cfg.zb;
   let m = blindW ? 0 : v.marker;
   if (blindW || cfg.noTrack) {
-    if (Wc.type === 'B') { const g = sw.buffs.has('Clinch') ? buffK(cfg, ev, 'Clinch', mw) : 0, add = (cfg.noTrack ? 1 : 0) + g; if (meW) opLoss += add; else myLoss += add; }
+    if (Wc.type === 'B') { const g = sw.buffs.has('Clinch') ? buffK(cfg, ev, 'Clinch', mw) : 0, add = (cfg.noTrack && cfg.zb === 'C' ? 1 : 0) + g; if (meW) opLoss += add; else myLoss += add; }
   } else if (Wc.type === 'P') {
     m += (sw.buffs.has('Haymaker') ? 2 : 1) * (meW ? 1 : -1);
     if (m > L) { opLoss++; m = L; } else if (m < -L) { myLoss++; m = -L; }

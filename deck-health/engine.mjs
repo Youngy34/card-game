@@ -187,7 +187,7 @@ export const ZONE_OF = { Pressure: 'press', Brace: 'back', Clinch: 'centre' };
 export const zoneName = (mi) => (mi > 0 ? 'press' : mi < 0 ? 'back' : 'centre');
 export function zoneDist(buff, mi) { const z = ZONE_OF[buff]; return z === 'press' ? Math.max(0, 1 - mi) : z === 'back' ? Math.max(0, mi + 1) : Math.abs(mi); }
 export function zoneMult(arm, buff, mi) {
-  if (!ZONE_OF[buff] || !arm || arm === 'Z0' || arm === 'C') return 1;
+  if (!ZONE_OF[buff] || (arm !== 'Z1' && arm !== 'Z2')) return 1; // Z0, C, N: buffs work everywhere
   const live = zoneDist(buff, mi) === 0;
   return arm === 'Z1' ? (live ? 2 : 0) : live ? 2 : 1;
 }
@@ -1071,8 +1071,9 @@ function resolveMeterAll(g, bots, picks, entry, R, cfg) {
   entry.res = res; entry.dmg = took;
   if (cfg.noTrack) {
     // arm C (5 Dec): no track. A Throw win removes +1 (Grip: +1 more); not part of the hit, so Guard doesn't cut it.
+    // arm N (6 Dec): no track and no type bonus; only Grip's +1 on a Throw win.
     const hurt = [0, 0];
-    if (Wc.type === 'B') { hurt[l] = 1 + entry.cashPlus; removeN(g, l, hurt[l], bots, R); }
+    if (Wc.type === 'B') { hurt[l] = (arm === 'C' ? 1 : 0) + entry.cashPlus; if (hurt[l]) removeN(g, l, hurt[l], bots, R); }
     entry.wall = { cash: hurt[l], splat: null, self: false, hurt, after: 0, flat: true };
   } else wallAfter(g, picks, res, entry, cfg, bots, R);
   // 5. both played cards join their meters
