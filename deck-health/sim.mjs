@@ -4,7 +4,7 @@
 //   node deck-health/sim.mjs vs A B [-n 400]        (A against B, both seats; A's win rate)
 //   node deck-health/sim.mjs ladder [-n 400]        (every bot against sound)
 // Options: --noheal (Guard heal off), --bands 4,9 (rank cut-offs for +0/+1/+2)
-import { iconStats, DECKS, TYPES, BUFFS, playGame, rng, covers, hasBuff } from './engine.mjs';
+import { iconStats, DECKS, TYPES, BUFFS, playGame, rng, covers, hasBuff, isPayoff } from './engine.mjs';
 import { makeBot } from './bots.mjs';
 
 const args = process.argv.slice(2);
@@ -45,7 +45,8 @@ if (opt('--meter')) { const m = opt('--meter'); cfg.costs = true; cfg.meterLoser
 // Meter buffs (4 Dec, evening): --meter all — both played cards go to meter; buffs active while in meter (deck b30).
 // --bv 0.2 (bots' value of a distinct buff), --cw 0.3 (combo potential per counted copy), --wm 1 (a meter card as health)
 // Deck v2 (4 Dec, night): decks v2_30 / v2_30_plain_*; cfg.marks switches the exploiter's board cell to meter types
-if (spec && spec.v2) cfg.marks = true;
+if ([deckName, opt('--fa'), opt('--fb')].some((d) => d && DECKS[d] && (DECKS[d].v2 || DECKS[d].fx))) cfg.marks = true;
+if (opt('--kdv') != null) cfg.kdv = +opt('--kdv'); // fighters (7 Dec): bots' value of a Knockdown, in cards
 if (opt('--meter') === 'all') { cfg.meterAll = true; if (opt('--bv') != null) cfg.bv = +opt('--bv'); if (opt('--cw') != null) cfg.cw = +opt('--cw'); if (opt('--wm') != null) cfg.wm = +opt('--wm'); }
 // Winner discards (2 Dec): --windiscard (the winner's card is used up too) --hitplus N (every hit +N)
 // --lastwinner (if both are out, the last clash's winner wins)
@@ -126,6 +127,7 @@ function vs(a, b, n, seed) {
       (cfg.piles ? `; set-ups a game A ${f(S[0].set)} (used ${f(S[0].used)}), B ${f(S[1].set)} (used ${f(S[1].used)}); games with a reshuffle ${(100 * resh / tot).toFixed(0)}%` : '');
   }
   if (cfg.costs && cfg.piles) pstats += '\n' + buffStats([[g0, 0], [g1, 1]], tot);
+  if (cfg.meterAll && [...g0, ...g1].some((g) => g.log.some((e) => e.fx && e.fx.cards.some((c) => c.fx)))) pstats += '\n' + fighterStats([[g0, 0], [g1, 1]], tot);
   const chs = cfg.keep && cfg.bank !== 'none' && cfg.superPrice ? `; banks a game A ${(ch[0].banks / tot).toFixed(2)}, B ${(ch[1].banks / tot).toFixed(2)}; Supers A ${(ch[0].supers / tot).toFixed(2)}, B ${(ch[1].supers / tot).toFixed(2)}${cfg.burstPrice ? `; Bursts A ${((ch[0].bursts || 0) / tot).toFixed(2)}, B ${((ch[1].bursts || 0) / tot).toFixed(2)}` : ''}` : '';
   return { chs: chs + pstats, a, b, win: (w + d / 2) / tot, draws: d / tot, rounds: rounds / tot, n: tot, mixA: mix(tp[0]), mixB: mix(tp[1]) };
 }
@@ -170,6 +172,42 @@ function buffStats(sets, tot) {
   out.push(`  fired a game: ${Object.entries(fired).sort().map(([k, n]) => `${k} ${(n / tot).toFixed(2)}`).join(', ')}`);
   if (cfg.zb) out.push(zoneStats(sets, tot, fired));
   return out.join('\n');
+}
+// Fighters (7 Dec): per side (A = the first bot's deck). Links when a casher is played (after costs), cashers' win rate,
+// Flurry v casher plays, Backstab loaded, Link plays with no payoff in hand; Knockdowns, the up player's win rate in
+// Knockdown clashes, what the downed player plays, Command Grab in Knockdown clashes (A paid from hand); Piledriver's
+// count; each costed card's share paid fully from meter; cards removed paying from hand.
+function fighterStats(sets, tot) {
+  const mk = () => ({ cash: [0, 0, 0, 0], cashWin: 0, flurry: 0, flurryL: 0, back: 0, backLoaded: 0, linkPlays: 0, linkDead: 0, kd: 0, kdCl: 0, kdWin: 0,
+    downPlay: { P: 0, B: 0, G: 0 }, cgKd: 0, cgKdHand: 0, pile: 0, pileN: 0, costed: {}, handPaid: 0, cashDisc: 0, plays: 0, typeless: 0 });
+  const A = [mk(), mk()];
+  for (const [gs, s0] of sets) for (const g of gs) for (const e of g.log) {
+    const f = e.fx; if (!f) continue;
+    for (let i = 0; i < 2; i++) {
+      const S = A[i === 0 ? s0 : 1 - s0], c = f.cards[i], won = f.w === i;
+      S.plays++; S.handPaid += e.paidHealth ? e.paidHealth[i] : 0; S.cashDisc += e.cashDisc ? e.cashDisc[i] : 0;
+      if (!c.fx) continue;
+      if (c.pay === 'cash') { S.cash[Math.min(3, f.links[i])]++; if (won) S.cashWin++; }
+      if (c.pay === 'flurry') { S.flurry++; S.flurryL += f.links[i]; }
+      if (c.pay === 'backstab') { S.back++; if (f.links[i] >= 2) S.backLoaded++; }
+      if (c.link) { S.linkPlays++; if (!e.hands[i].some((h) => h.id !== c.id && isPayoff(h))) S.linkDead++; }
+      if (c.count === 'B') { S.pile++; S.pileN += e.combo && e.combo[i] ? e.combo[i].n : 0; }
+      if (c.cost) { const k = (S.costed[c.name] ||= [0, 0]); k[0]++; if (!e.paidHealth[i]) k[1]++; }
+      if (won && f.kd) S.kd++;
+      if (f.down[i]) { S.downPlay[c.type]++; if (!f.etype[i]) S.typeless++; }
+      if (f.down[1 - i]) { S.kdCl++; if (won) S.kdWin++; if (c.name === 'Command Grab') { S.cgKd++; if (e.paidHealth[i]) S.cgKdHand++; } }
+    }
+  }
+  const q = (a, b) => pct(a / Math.max(1, b)), pg = (x) => (x / tot).toFixed(2);
+  return A.map((S, k) => {
+    const nc = S.cash.reduce((a, b) => a + b, 0), dp = S.downPlay.P + S.downPlay.B + S.downPlay.G;
+    const lines = [`  fighters side ${k ? 'B' : 'A'}:`];
+    if (nc + S.flurry + S.back + S.linkPlays) lines.push(`    cashers ${pg(nc)} a game, Links 0 / 1 / 2 / 3: ${S.cash.map((x) => q(x, nc)).join(' / ')} (2+ ${q(S.cash[2] + S.cash[3], nc)}), win ${q(S.cashWin, nc)}; Links discarded by cashers ${pg(S.cashDisc)} a game; Flurry ${pg(S.flurry)} a game (avg Links ${(S.flurryL / Math.max(1, S.flurry)).toFixed(2)}) v cashers ${pg(nc)}; Backstab ${pg(S.back)} a game, loaded ${q(S.backLoaded, S.back)}; Link plays ${pg(S.linkPlays)} a game, no payoff in hand ${q(S.linkDead, S.linkPlays)}`);
+    if (S.kd || S.kdCl || S.pile) lines.push(`    Knockdowns ${pg(S.kd)} a game; wins ${q(S.kdWin, S.kdCl)} of Knockdown clashes (${pg(S.kdCl)} a game); Command Grab in ${q(S.cgKd, S.kdCl)} of them, A paid from hand ${q(S.cgKdHand, S.cgKd)}; Piledriver ${pg(S.pile)} a game, avg count ${(S.pileN / Math.max(1, S.pile)).toFixed(2)}`);
+    if (dp) lines.push(`    when knocked down (${pg(dp)} a game) plays Throw ${q(S.downPlay.B, dp)} / Armour ${q(S.downPlay.G, dp)} / typeless Strike ${q(S.downPlay.P, dp)}`);
+    lines.push(`    costed cards paid fully from meter: ${Object.entries(S.costed).map(([n, [a, b]]) => `${n} ${q(b, a)} of ${pg(a)}`).join(', ') || 'none'}; cards removed paying from hand ${pg(S.handPaid)} a game`);
+    return lines.join('\n');
+  }).join('\n');
 }
 // Positional buffs (5 Dec): where the marker sits, the type mix by zone (both players pooled, from each player's side),
 // cards removed by the track (cash + splats; arm C: the flat Throw +1s), and each zone buff's live share while in meter.

@@ -12,7 +12,7 @@
 //           Break its heaviest, Guard any. Sound discards. No reading.
 //  heavy / light — always the heaviest / lightest card (lazy). Sound discards.
 //  random — random card, random discards, random heal.
-import { TYPES, BEATS, clash, movesOf, single, playable, zoneBoost, buffsOf, effCost, buffRank, countBonus, payPick, covers, ZONE_OF, zoneDist, zoneMult } from './engine.mjs';
+import { TYPES, BEATS, clash, movesOf, single, playable, zoneBoost, buffsOf, effCost, buffRank, countBonus, payPick, covers, ZONE_OF, zoneDist, zoneMult, linksIn, isPayoff, fxBonus, fxRank, fxWinner } from './engine.mjs';
 
 // ---- win-chance table over deck counts (health) -------------------------------------------
 const DIST = [
@@ -52,7 +52,7 @@ export function evOf(v, opts = {}, purpose = 'play') {
   const k = (purpose === 'bank' ? opts.kb : opts.ks) ?? opts.k ?? v.cfg.k ?? 0.4;
   return { k: opts.noSuper && !v.cfg.burstPrice ? 0 : k, kOp: opts.k ?? v.cfg.k ?? 0.4, mySuper: !opts.noSuper, opSuper: true,
     myBurst: !opts.noBurst, opBurst: true, mode: opts.kmode ?? v.cfg.kmode ?? 'health', km: opts.km, bp: opts.bp, kd: opts.kd, sv: opts.sv, kw: opts.kw, mv: opts.mv, noWall: opts.noWall, noIcon: opts.noIcon, su: opts.su,
-    bv: opts.bv, cw: opts.cw, wm: opts.wm, noBuff: opts.noBuff, noOpMeter: opts.noOpMeter };
+    bv: opts.bv, cw: opts.cw, wm: opts.wm, noBuff: opts.noBuff, noOpMeter: opts.noOpMeter, noLinks: opts.noLinks, noKd: opts.noKd, kdv: opts.kdv };
 }
 function stateValue(myDeck, opDeck, myCh, opCh, ev) {
   if (myDeck < 0) return -1;
@@ -160,12 +160,17 @@ function momentumValue(v, a, b, cfg, ev) {
 // the chance they hold one). nobuff (ev.noBuff): values everything as if no buffs or effects existed.
 // The chance the opponent holds a card that counts each kind of meter card. Returns [[p, count(meter)], ...].
 // v1: Command Grab (counts Command Grabs), Rush (counts Jabs). v2: per type, a finisher counting it or that type's Super.
-function finisherOdds(v) {
+function finisherOdds(v, noLinks) {
   const gone = new Set([...v.opDiscard, ...(v.opChargeCards || [])].map((c) => c.id));
   const pool = (v.opDecklist || v.decklist).filter((c) => !gone.has(c.id));
   const N = Math.max(1, pool.length), h = v.opHandSize;
   const p = (ok) => { const u = pool.filter((c) => !c.plain && ok(c)).length; return u ? 1 - Math.pow(1 - u / N, h) : 0; };
-  if (pool.some((c) => c.marks || 'buff' in c)) return TYPES.map((t) => [p((c) => c.count === t || (c.marks && c.marks.length >= 3 && c.type === t)), (m) => m.filter((c) => c.type === t).length]);
+  if (pool.some((c) => c.marks || 'buff' in c)) {
+    const out = TYPES.map((t) => [p((c) => c.count === t || (c.marks && c.marks.length >= 3 && c.type === t)), (m) => m.filter((c) => c.type === t).length]);
+    // fighters (7 Dec): Link payoffs (Flurry +1 a Link, cashers +2 a Link, Backstab +1 at 2+)
+    if (pool.some((c) => c.fx) && !noLinks) out.push([p((c) => c.pay === 'flurry'), linksIn], [p((c) => c.pay === 'cash'), (m) => 2 * linksIn(m)], [p((c) => c.pay === 'backstab'), (m) => (linksIn(m) >= 2 ? 1.5 : 0)]);
+    return out;
+  }
   return [[p((c) => c.name === 'Command Grab'), (m) => m.filter((c) => c.name === 'Command Grab').length], [p((c) => c.name === 'Rush'), (m) => m.filter((c) => c.name === 'Jab').length]];
 }
 // ---- positional buffs (5 Dec) ----------------------------------------------------------------------
@@ -203,7 +208,7 @@ export function payWeight(cfg, ev, mi) {
 }
 function buffSide(v, me, card, ev) {
   const cache = (v._bc ||= new Map());
-  const key = (me ? 'm' : 'o') + card.name + (card.plain ? 'p' : '') + (ev.noBuff ? 'n' : '') + (ev.noOpMeter ? 'x' : '') + (ev.noWall ? 'w' : '');
+  const key = (me ? 'm' : 'o') + card.name + (card.plain ? 'p' : '') + (ev.noBuff ? 'n' : '') + (ev.noOpMeter ? 'x' : '') + (ev.noWall ? 'w' : '') + (ev.noLinks ? 'l' : '');
   let s = cache.get(key);
   if (s) return s;
   const meter = (me ? v.myChargeCards : v.opChargeCards) || [];
@@ -218,7 +223,7 @@ function buffSide(v, me, card, ev) {
   } else {
     const c = effCost(card, meter);
     const hand = me ? v.hand.filter((h) => h.id !== card.id) : null;
-    const { paid, short } = c ? payPick(meter, c, card, hand, null, payWeight(v.cfg, ev, me ? v.marker : -v.marker)) : { paid: [], short: 0 };
+    const { paid, short } = c ? payPick(meter, c, card, hand, null, payWeight(v.cfg, ev, me ? v.marker : -v.marker), ev.noLinks) : { paid: [], short: 0 };
     const ids = new Set(paid.map((x) => x.id));
     const after = paid.length ? meter.filter((m) => !ids.has(m.id)) : meter;
     const buffs = buffsOf(after);
@@ -244,6 +249,7 @@ function meterWorth(after, hand, odds, ev, cfg, mi = 0) {
       else if (h.marks && h.marks.length >= 3) n = Math.min(h.marks.filter((m) => m === h.type).length, after.filter((c) => c.type === h.type).length);
       else if (!('buff' in h) && h.name === 'Command Grab') n = after.filter((c) => c.name === 'Command Grab').length;
       else if (!('buff' in h) && h.name === 'Rush') n = after.filter((c) => c.name === 'Jab').length;
+      else if (h.fx && !ev.noLinks && isPayoff(h)) { const L = linksIn(after); n = h.pay === 'flurry' ? L : h.pay === 'cash' ? 2 * L : L >= 2 ? 1.5 : 0; }
       best = Math.max(best, n);
     }
     val += cw * best;
@@ -254,15 +260,23 @@ function buffValue(v, a, b, cfg, ev) {
   const A = a.cards ? a.cards[0] : a, B = b.cards ? b.cards[0] : b;
   const L = cfg.wallTrack || 2, cap = cfg.meterCap ?? 3, kw = ev.kw ?? cfg.kw ?? 0.03, wm = ev.wm ?? cfg.wm ?? 1;
   const S = [buffSide(v, true, A, ev), buffSide(v, false, B, ev)];
+  // fighters (7 Dec): Links after costs; Knockdown (a downed player's Strikes are typeless). +nolinks / +nokd: as if they didn't exist.
+  const fx = A.fx || B.fx, kdOn = fx && !ev.noKd, lkOn = fx && !ev.noLinks;
+  const dn = kdOn ? [!!v.myDown, !!v.opDown] : [false, false];
+  const lk = lkOn ? [linksIn(S[0].after), S[1].blind ? 0 : linksIn(S[1].after)] : [0, 0];
+  const r0 = lkOn ? fxRank({ ...A, rank: S[0].rank }, lk[0]) : S[0].rank, r1 = lkOn ? fxRank({ ...B, rank: S[1].rank }, lk[1]) : S[1].rank;
+  const t0 = dn[0] && A.type === 'P' ? null : A.type, t1 = dn[1] && B.type === 'P' ? null : B.type;
   let w;
-  if (A.type !== B.type) w = BEATS[A.type] === B.type ? 0 : 1;
-  else if (S[0].rank !== S[1].rank) w = S[0].rank < S[1].rank ? 0 : 1;
+  if (!t0 || !t1) { w = fxWinner(t0, t1, r0, r1); if (w === -1) w = v.myToken ? 0 : 1; }
+  else if (A.type !== B.type) w = BEATS[A.type] === B.type ? 0 : 1;
+  else if (r0 !== r1) w = r0 < r1 ? 0 : 1;
   else {
     const p0 = S[0].buffs.has('Parry'), p1 = S[1].buffs.has('Parry');
     w = p0 !== p1 ? (p0 ? 0 : 1) : v.myToken ? 0 : 1;
   }
   const meW = w === 0, Wc = meW ? A : B, Lc = meW ? B : A, sw = S[w], sl = S[1 - w];
   let hit = Wc.x + (ev.noBuff || sw.blind ? 0 : countBonus(Wc, sw.after, Lc));
+  if (fx && !ev.noBuff && !sw.blind) hit += fxBonus(lkOn ? Wc : { ...Wc, pay: Wc.pay === 'splash' ? 'splash' : null }, lk[w], dn[1 - w]);
   // positional buffs (5 Dec): sizes read at the current zone (+nowall: averaged over where the marker might be)
   const mw = meW ? v.marker : -v.marker, ml = -mw;
   if (sw.buffs.has('Pressure')) hit += buffK(cfg, ev, 'Pressure', mw);
@@ -285,15 +299,20 @@ function buffValue(v, a, b, cfg, ev) {
     if (meW) opLoss += cash; else myLoss += cash;
     m = 0;
   }
+  // cashers discard their owner's Links (to the discard: still health); a Knockdown win is worth kdv cards to the winner
+  let a0 = S[0].after, a1 = S[1].after;
+  if (lkOn && A.pay === 'cash' && !A.plain) { const n0 = a0.length; a0 = a0.filter((m) => !(m.link && !m.plain)); myLoss -= n0 - a0.length; }
+  if (lkOn && B.pay === 'cash' && !B.plain) { const n1 = a1.length; a1 = a1.filter((m) => !(m.link && !m.plain)); opLoss -= n1 - a1.length; }
+  if (kdOn && Wc.kd && !Wc.plain && !dn[1 - w]) { const kv = ev.kdv ?? cfg.kdv ?? 0.6; if (meW) opLoss += kv; else myLoss += kv; }
   // both cards join the meters; overflow returns to the discard
-  const myAfter = S[0].after.length >= cap ? [...S[0].after.slice(S[0].after.length - cap + 1), A] : [...S[0].after, A];
-  const opAfter = S[1].after.length >= cap ? [...S[1].after.slice(S[1].after.length - cap + 1), B] : [...S[1].after, B];
-  myLoss -= S[0].after.length + 1 - myAfter.length; opLoss -= S[1].after.length + 1 - opAfter.length;
+  const myAfter = a0.length >= cap ? [...a0.slice(a0.length - cap + 1), A] : [...a0, A];
+  const opAfter = a1.length >= cap ? [...a1.slice(a1.length - cap + 1), B] : [...a1, B];
+  myLoss -= a0.length + 1 - myAfter.length; opLoss -= a1.length + 1 - opAfter.length;
   const meOut = myLoss > v.myDeck, opOut = opLoss > v.opDeck;
   if (meOut && opOut) return cfg.lastWinner ? (meW ? 1 : -1) : 0;
   if (opOut) return 1;
   if (meOut) return -1;
-  const odds = ev.noBuff || ev.noOpMeter ? null : (v._fo ||= finisherOdds(v));
+  const odds = ev.noBuff || ev.noOpMeter ? null : ev.noLinks ? (v._fon ||= finisherOdds(v, true)) : (v._fo ||= finisherOdds(v));
   const myH = v.myDeck - myLoss + wm * myAfter.length + meterWorth(myAfter, S[0].hand || v.hand, null, ev, cfg, m);
   const opH = v.opDeck - opLoss + wm * opAfter.length + meterWorth(opAfter, null, odds, ev, cfg, -m);
   return 2 * winChanceF(myH, opH) - 1 + (blindW ? 0 : kw * m);
@@ -639,7 +658,7 @@ function exploitChooser(opts) {
     const m = -v.marker; // the marker from the opponent's side (+ = towards my wall)
     if (!v.cfg.costs) return 'm' + m;
     // deck v2 (marks): the type with 2+ cards in their meter (their Super's readiness), or none
-    if (v.cfg.marks) { const om = v.opChargeCards || []; return 'm' + m + 't' + (TYPES.find((t) => om.filter((c) => c.type === t).length >= 2) || '-'); }
+    if (v.cfg.marks) { const om = v.opChargeCards || []; return 'm' + m + 't' + (TYPES.find((t) => om.filter((c) => c.type === t).length >= 2) || '-') + (v.opDown ? 'D' : v.myDown ? 'd' : ''); }
     const om = v.opCharge || 0;
     return 'm' + m + 'e' + (om === 0 ? 0 : om >= 3 ? 2 : 1);
   };
@@ -802,7 +821,8 @@ function makeBase(kind, opts = {}) {
       return {
         kind, ...sensible,
         choose(v, R) {
-          const types = TYPES.filter((t) => v.hand.some((c) => c.type === t));
+          let types = TYPES.filter((t) => v.hand.some((c) => c.type === t));
+          if (v.myDown && types.length > 1) types = types.filter((t) => t !== 'P'); // knocked down: Strikes are dead
           // Dodge rule of thumb (2 Dec): dodge when they can cover a Super from meter; never otherwise
           const dg = v.hand.find((c) => c.type === 'D');
           if (dg && ((v.opCharge || 0) >= 3 || !types.length)) return dg;
@@ -1069,6 +1089,14 @@ export function makeBot(kind, opts = {}) {
   // as health; nobuff: values clashes as if no buffs or effects existed.
   for (const m of mods) { if (/^bv[\d.]+$/.test(m)) o.bv = +m.slice(2); if (/^cw[\d.]+$/.test(m)) o.cw = +m.slice(2); if (/^wm[\d.]+$/.test(m)) o.wm = +m.slice(2); }
   if (mods.includes('nobuff')) o.noBuff = true;
+  // fighters (7 Dec): nolinks — picks as if Links and Link conditions didn't exist; nokd — as if Knockdown didn't exist
+  // (both sides); kdvX — the value of knocking down, in cards; alwayscash — a casher whenever held; kdgrab — Command Grab
+  // whenever the opponent is knocked down (if held)
+  if (mods.includes('nolinks')) o.noLinks = true;
+  if (mods.includes('nokd')) o.noKd = true;
+  for (const m of mods) if (/^kdv[\d.]+$/.test(m)) o.kdv = +m.slice(3);
+  if (mods.includes('alwayscash')) { const ch = bot.choose; bot.choose = (v, R) => v.hand.find((x) => x.pay === 'cash' && !x.plain) || ch(v, R); }
+  if (mods.includes('kdgrab')) { const ch = bot.choose; bot.choose = (v, R) => (v.opDown && v.hand.find((x) => x.name === 'Command Grab' && !x.plain)) || ch(v, R); }
   if (mods.includes('nometer')) o.noOpMeter = true; // v2: ignores what's in the opponent's meter
   // v2 Super habits: superany — always a Super whenever held (any missing marks paid from hand); superready — never a
   // Super the meter can't fully pay (otherwise the base bot's choice)
@@ -1079,6 +1107,6 @@ export function makeBot(kind, opts = {}) {
   if (mods.includes('alwayssup')) { const ch = bot.choose; bot.choose = (v, R) => { const m = v.myChargeCards || []; const pays = m.reduce((s, c) => s + (c.name === 'Bulwark' && !c.plain ? 2 : 1), 0); const c = v.hand.find((x) => (x.cost || 0) >= 3 && (x.marks ? covers(x, m) : effCost(x, m) <= pays)); return c || ch(v, R); }; }
   const randPay = base === 'random' || o.noBuff;
   // payment: the heuristic, keeping live buffs over dead ones under positional buffs (+nowall pays as if all were live)
-  bot.pay = (v, c, card, R) => payPick(v.myChargeCards, c, card, v.hand, randPay ? R : null, randPay ? null : payWeight(v.cfg, o, v.marker));
+  bot.pay = (v, c, card, R) => payPick(v.myChargeCards, c, card, v.hand, randPay ? R : null, randPay ? null : payWeight(v.cfg, o, v.marker), o.noLinks);
   return bot;
 }

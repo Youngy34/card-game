@@ -192,6 +192,45 @@ export function zoneMult(arm, buff, mi) {
   return arm === 'Z1' ? (live ? 2 : 0) : live ? 2 : 1;
 }
 for (const [k, nm] of Object.entries({ jab: 'Jab', clinch: 'Clinch', brace: 'Brace', rush: 'Rush', cgrab: 'Command Grab', counter: 'Counter' })) wdDecks[`v21_30_plain_${k}`] = { v2: V21_CARDS, plain: [nm] };
+// ---- fighters (7 Dec): the Combo and the Grappler on arm N --------------------------------------------------
+// [name, type, speed, hit, marks, copies, tags]. Tags: link (a Link mark), flurry (+1 a Link in meter), cash (+2 a Link,
+// then discard your Links win or lose), backstab (+1 hit and +1 speed with 2+ Links), kd (Knockdown), splash (+2 while
+// the opponent is knocked down), count: 'B' (+1 a Throw in meter), guard (Guard: hits on you -1; internal buff 'Brace').
+// Plain: text and cost removed, same speed and hit.
+export const COMBO_CARDS = [
+  ['Quick Slash', 'P', 4, 1, '', 5, { link: true }], ['Flurry', 'P', 3, 1, '', 3, { pay: 'flurry' }], ['Enrage', 'P', 3, 3, 'P', 2],
+  ['Big Swing', 'P', 2, 1, '', 2, { pay: 'cash' }], ['Spinning Edge', 'P', 5, 4, 'PWW', 1],
+  ['Backstab', 'B', 3, 2, '', 4, { pay: 'backstab' }], ['Divebomb', 'B', 2, 3, '', 2, { link: true }],
+  ['Acrobatics', 'G', 4, 1, '', 3, { link: true }], ['Uppercut', 'G', 2, 1, '', 2, { pay: 'cash' }], ['Block', 'G', 3, 2, '', 6],
+];
+export const GRAPPLER_CARDS = [
+  ['Suplex', 'B', 2, 3, '', 6, { kd: true }], ['Piledriver', 'B', 1, 2, '', 2, { count: 'B', kd: true }], ['Command Grab', 'B', 5, 2, 'G', 3, { kd: true }],
+  ['Giant Swing', 'B', 4, 5, 'BWW', 1, { kd: true }], ['Body Splash', 'P', 1, 3, '', 5, { pay: 'splash' }], ['Lariat', 'P', 3, 3, 'B', 2],
+  ['Thick Skin', 'G', 4, 1, '', 3, { guard: true }], ['Iron Charge', 'G', 2, 4, 'B', 2], ['Block', 'G', 3, 2, '', 6],
+];
+const slug = (nm) => nm.toLowerCase().replace(/[^a-z]/g, '');
+wdDecks.combo = { fx: COMBO_CARDS };
+wdDecks.grappler = { fx: GRAPPLER_CARDS };
+for (const [deck, cards] of [['combo', COMBO_CARDS], ['grappler', GRAPPLER_CARDS]])
+  for (const c of cards) if (c[4] || c[6]) wdDecks[`${deck}_plain_${slug(c[0])}`] = { fx: cards, plain: [c[0]] };
+export const linksIn = (meter) => meter.filter((c) => c.link && !c.plain).length;
+export const isPayoff = (c) => !c.plain && (c.pay === 'flurry' || c.pay === 'cash' || c.pay === 'backstab');
+// The fighter hit bonus on a winning card: links = Links in the winner's meter after costs; down = the loser is knocked down.
+export function fxBonus(c, links, down) {
+  if (c.plain) return 0;
+  if (c.pay === 'flurry') return links;
+  if (c.pay === 'cash') return 2 * links;
+  if (c.pay === 'backstab') return links >= 2 ? 1 : 0;
+  if (c.pay === 'splash') return down ? 2 : 0;
+  return 0;
+}
+export const fxRank = (c, links) => (!c.plain && c.pay === 'backstab' && links >= 2 ? c.rank - 1 : c.rank);
+// Who wins: types t0 / t1 (null = typeless), ranks r0 / r1 (lower = faster). Returns 0, 1, or -1 (exact tie).
+export function fxWinner(t0, t1, r0, r1) {
+  if (t0 && t1 && t0 !== t1) return BEATS[t0] === t1 ? 0 : 1;
+  if (!t0 !== !t1) return t0 ? 0 : 1; // typeless loses to any typed card
+  return r0 !== r1 ? (r0 < r1 ? 0 : 1) : -1;
+}
 // Can the meter pay this card's whole cost (no shortfall)?
 export function covers(card, meter) {
   if (!(card.cost || 0)) return true;
@@ -227,7 +266,7 @@ const paysTwo = (c) => buffName(c) === 'Bulwark' && !c.plain;
 // Deck v2 (marks): coloured marks first, each with the least useful meter card of its type; then white marks with
 // the least useful card left. Keep score: a card of the type the played finisher counts (4), of a type a held
 // finisher counts (2), of a held Super's type (1); a buff (newest copy only) +1; oldest first. Uncovered marks: short.
-function payMarks(meter, marks, played, hand, R, bw) {
+function payMarks(meter, marks, played, hand, R, bw, nl) {
   const left = meter.map((card, i) => ({ card, i }));
   const keep = {};
   const add = (t, k) => { keep[t] = Math.max(keep[t] || 0, k); };
@@ -237,7 +276,9 @@ function payMarks(meter, marks, played, hand, R, bw) {
   }
   const newest = new Map();
   meter.forEach((x, i) => { if (hasBuff(x)) newest.set(buffName(x), i); });
-  const score = (o) => (R ? R() : (keep[o.card.type] || 0) + (hasBuff(o.card) && newest.get(buffName(o.card)) === o.i ? (bw ? bw(buffName(o.card)) : 1) : 0) + 0.01 * o.i);
+  // fighters (7 Dec): keep Links for a Link payoff being played (4) or held (2); nl (+nolinks) ignores Links
+  const kl = R || nl ? 0 : played && isPayoff(played) ? 4 : (hand || []).some((x) => isPayoff(x)) ? 2 : 0;
+  const score = (o) => (R ? R() : (keep[o.card.type] || 0) + (kl && o.card.link && !o.card.plain ? kl : 0) + (hasBuff(o.card) && newest.get(buffName(o.card)) === o.i ? (bw ? bw(buffName(o.card)) : 1) : 0) + 0.01 * o.i);
   const pick = (ok) => {
     let b = -1, bs = Infinity;
     for (let k = 0; k < left.length; k++) { if (!ok(left[k].card)) continue; const sc = score(left[k]); if (sc < bs) { bs = sc; b = k; } }
@@ -250,12 +291,12 @@ function payMarks(meter, marks, played, hand, R, bw) {
   return { paid, short };
 }
 // bw (5 Dec, positional buffs): the keep weight of a buff (default 1), so a buff that isn't live is paid first.
-export function payPick(meter, c, played, hand, R, bw) {
+export function payPick(meter, c, played, hand, R, bw, nl) {
   if (played && played.marks) {
     // Grip (v2.1, read at the reveal): one coloured mark becomes white
     let marks = played.marks;
     if (buffsOf(meter).has('Grip')) { const k = marks.findIndex((m) => m !== 'W'); if (k >= 0) marks = marks.map((m, i) => (i === k ? 'W' : m)); }
-    return payMarks(meter, marks, played, hand, R, bw);
+    return payMarks(meter, marks, played, hand, R, bw, nl);
   }
   const left = meter.map((card, i) => ({ card, i }));
   const paid = [];
@@ -393,6 +434,16 @@ export function makeDecklist(spec, cfg = {}) {
     const plain = new Set(spec.plain || []);
     for (const [name, type, speed, x, marks, n, buff = null, count = null] of spec.v2)
       for (let k = 0; k < n; k++) out.push({ id: id++, name, type, rank: 5 - speed, x, cost: marks.length, marks: marks ? marks.split('') : null, buff, count, eff: null, ...(plain.has(name) ? { plain: true } : {}) });
+    return out;
+  }
+  if (spec.fx) {
+    const plain = new Set(spec.plain || []);
+    for (const [name, type, speed, x, marks, n, t = {}] of spec.fx)
+      for (let k = 0; k < n; k++) {
+        const p = plain.has(name);
+        out.push({ id: id++, name, type, rank: 5 - speed, x, cost: p ? 0 : marks.length, marks: !p && marks ? marks.split('') : null, buff: !p && t.guard ? 'Brace' : null,
+          count: !p && t.count ? t.count : null, link: !p && !!t.link, pay: p ? null : t.pay || null, kd: !p && !!t.kd, eff: null, fx: true, ...(p ? { plain: true } : {}) });
+      }
     return out;
   }
   if (spec.named) {
@@ -544,7 +595,7 @@ export function newGame(spec, R, cfg = {}) {
   });
   return { players, spec, cfg, handSize: hand, round: 0, decklist: makeDecklist(specs[0], cfg),
     decklists: specs.map((sp) => makeDecklist(sp, cfg)), token: R() < 0.5 ? 0 : 1,
-    marker: cfg.startMarker || 0, burnt: [0, 0], knocked: [0, 0], lastLoser: null, fired: cfg.meterAll ? {} : null };
+    marker: cfg.startMarker || 0, burnt: [0, 0], knocked: [0, 0], lastLoser: null, fired: cfg.meterAll ? {} : null, down: [false, false] };
 }
 
 // What player i can see.
@@ -570,6 +621,7 @@ export function view(g, i) {
     // momentum track (public): marker from my side (+ favours me), restrictions this clash, who lost last
     marker: i === 0 ? g.marker : -g.marker, myBurnt: g.burnt[i], opBurnt: g.burnt[1 - i], myKnocked: g.knocked[i], opKnocked: g.knocked[1 - i],
     lastLoserMe: g.lastLoser == null ? null : g.lastLoser === i,
+    myDown: !!(g.down && g.down[i]), opDown: !!(g.down && g.down[1 - i]), // Knockdown (7 Dec): knocked down for this clash (public)
     myCharge: me.charge.length, opCharge: op.charge.length, // Charge piles are face up
     // piles (4 Dec): the discard (recyc) is still health; loaded set-ups are public
     myEffect: me.effect ? me.effect.setup : null, opEffect: op.effect ? op.effect.setup : null,
@@ -1037,10 +1089,14 @@ function resolveMeterAll(g, bots, picks, entry, R, cfg) {
   const bf = P.map((p) => buffsOf(p.charge));
   // positional buffs: per player, each distinct zone buff in meter after paying, and whether it's in its zone
   if (arm) for (let i = 0; i < 2; i++) for (const b of bf[i]) if (ZONE_OF[b]) { fire(g, 'in_' + b); if (zoneDist(b, side(i)) === 0) fire(g, 'live_' + b); }
-  const rk = cards.map((c, i) => buffRank(c, bf[i]));
-  cards.forEach((c, i) => { if (rk[i] !== c.rank) fire(g, c.name === 'Straight' ? 'jabSpeed' : 'straightSpeed'); });
+  // fighters (7 Dec): conditions read after costs — Links in meter, Knockdown (a downed player's Strikes have no type)
+  const down = g.down || [false, false], links = P.map((p) => linksIn(p.charge));
+  const etype = cards.map((c, i) => (down[i] && c.type === 'P' ? null : c.type));
+  const rk = cards.map((c, i) => fxRank({ ...c, rank: buffRank(c, bf[i]) }, links[i]));
+  cards.forEach((c, i) => { if (!c.fx && rk[i] !== c.rank) fire(g, c.name === 'Straight' ? 'jabSpeed' : 'straightSpeed'); });
   let w, tokenUsed = false, parry = false;
-  if (cards[0].type !== cards[1].type) w = BEATS[cards[0].type] === cards[1].type ? 0 : 1;
+  if (!etype[0] || !etype[1]) { w = fxWinner(etype[0], etype[1], rk[0], rk[1]); if (w === -1) { w = g.token; tokenUsed = true; g.token = 1 - g.token; } }
+  else if (cards[0].type !== cards[1].type) w = BEATS[cards[0].type] === cards[1].type ? 0 : 1;
   else if (rk[0] !== rk[1]) {
     w = rk[0] < rk[1] ? 0 : 1;
     if ((cards[0].rank < cards[1].rank ? 0 : cards[0].rank > cards[1].rank ? 1 : -1) !== w) fire(g, 'speedFlip'); // a speed buff changed the result
@@ -1051,9 +1107,10 @@ function resolveMeterAll(g, bots, picks, entry, R, cfg) {
   }
   const l = 1 - w, Wc = cards[w], Lc = cards[l];
   // 3. the hit: +x, count effects, Brace
-  const bonus = countBonus(Wc, P[w].charge, Lc);
+  const fxb = fxBonus(Wc, links[w], down[l]);
+  const bonus = countBonus(Wc, P[w].charge, Lc) + fxb;
   let hit = Wc.x + bonus;
-  if (bonus && !Wc.plain) fire(g, Wc.name === 'Rush' ? 'rush' : Wc.name === 'Command Grab' ? 'cgrab' : 'counter');
+  if (bonus - fxb && !Wc.plain) fire(g, Wc.name === 'Rush' ? 'rush' : Wc.name === 'Command Grab' ? 'cgrab' : 'counter');
   // v2: Jab's Pressure, the hit +1 (Guard can cancel it). Positional buffs (5 Dec): the size by arm and zone.
   if (bf[w].has('Pressure')) { const k = zoneMult(arm, 'Pressure', side(w)); if (k) { hit += k; fire(g, 'pressure'); if (arm) fire(g, 'pressure@' + zoneName(side(w)) + k); } }
   const gk = bf[l].has('Brace') ? zoneMult(arm, 'Brace', side(l)) : 0;
@@ -1076,12 +1133,25 @@ function resolveMeterAll(g, bots, picks, entry, R, cfg) {
     if (Wc.type === 'B') { hurt[l] = (arm === 'C' ? 1 : 0) + entry.cashPlus; if (hurt[l]) removeN(g, l, hurt[l], bots, R); }
     entry.wall = { cash: hurt[l], splat: null, self: false, hurt, after: 0, flat: true };
   } else wallAfter(g, picks, res, entry, cfg, bots, R);
+  // after-clash effects (fighters): a casher discards its owner's Links, win or lose (to the discard: still health)
+  entry.cashDisc = [0, 0];
+  cards.forEach((c, i) => {
+    if (c.plain || c.pay !== 'cash') return;
+    const ls = P[i].charge.filter((m) => m.link && !m.plain);
+    for (const m of ls) { P[i].charge.splice(P[i].charge.indexOf(m), 1); P[i].recyc.push(m); meterLeave(g, P[i], m, 'spent'); }
+    entry.cashDisc[i] = ls.length;
+  });
   // 5. both played cards join their meters
   P.forEach((p, i) => {
     p.charge.push(cards[i]); p.minfo.set(cards[i].id, { in: g.round });
     while (p.charge.length > cap) { const o = p.charge.shift(); p.recyc.push(o); meterLeave(g, p, o, 'pushed'); }
   });
   entry.charge = P.map((p) => p.charge.length);
+  // Knockdown: a winning Knockdown card knocks the loser down for the next clash, unless they're down now; the old marker clears
+  const kd = !!(Wc.kd && !Wc.plain && !down[l]);
+  entry.fx = { down: down.slice(), links, etype, kd, w, fxb, hit, ranks: rk, cards };
+  g.down = [false, false];
+  if (kd) { g.down[l] = true; fire(g, 'knockdown'); }
 }
 
 // Piles (4 Dec): a set-up card goes face up to its owner's effects area (one slot; an unused one goes to the discard).
