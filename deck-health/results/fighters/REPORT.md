@@ -2,7 +2,7 @@
 
 **Branch B (deck as health).** First sim of the two fighters, on arm N. Brief: `claude/deck-health fighters - Combo and Grappler sim brief (7 Dec).md`.
 
-Predictions committed first (`deck-health/PREDICTIONS-combo-grappler.md`, `21d8e3d`). Code `6698710`, main results `2bfa326`, probes `9569719`. Raw output: `deck-health/results/fighters/`.
+Predictions committed first (`deck-health/PREDICTIONS-combo-grappler.md`, `21d8e3d`). Code `6698710`, main results `2bfa326`, probes `9569719`, write-up `0d65604`. Raw output: `deck-health/results/fighters/`.
 
 ## Verdict
 
