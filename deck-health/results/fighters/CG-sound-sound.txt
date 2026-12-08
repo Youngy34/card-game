@@ -1,0 +1,17 @@
+sound (combo) v sound (grappler): sound wins 28.3% (±3.6), draws 0.0%, rounds 15.2, 600 games; plays Strike/Throw/Armour — A 45% / 32% / 22%, B 22% / 34% / 44%
+  Supers a game A 1.07, B 1.20; costed A 2.52, B 6.89; swing (5+) 8.8%; set-ups a game A 0.00 (used 0.00), B 0.00 (used 0.00); games with a reshuffle 100%
+  comebacks (behind on cards left after round 6, then won) 27.3% of 564; hands missing a type at the reveal 39.7%; swing by cards removed (one clash removes 5+ / 4+ from a player) 6.5% / 16.9%
+  buff cards in meter: 2.76 clashes, spent 26.2% / pushed 59.0% / end 14.8% (969); every card: 1.97 clashes, spent 38.6% / pushed 43.8% / end 17.6%
+  by card: Block 2.0/39.6%sp, Quick Slash 2.0/41.1%sp, Backstab 2.3/25.3%sp, Divebomb 2.1/27.9%sp, Command Grab 1.5/59.0%sp, Iron Charge 1.7/43.3%sp, Body Splash 2.5/22.2%sp, Suplex 1.5/61.3%sp, Thick Skin 2.8/26.2%sp, Acrobatics 2.1/35.1%sp, Enrage 1.7/40.4%sp, Lariat 2.3/22.8%sp, Giant Swing 1.4/55.4%sp, Spinning Edge 1.7/36.6%sp, Flurry 1.7/47.0%sp, Big Swing 1.6/49.2%sp, Uppercut 2.1/35.1%sp, Piledriver 1.6/65.5%sp
+  marks paid from hand 1.64 a player a game; Super held and ready from meter 37.9% of 3790 hand-rounds; Supers paid in full from meter 52.0% of 1357
+  Piledriver: 0.05 plays a player a game; count 0 / 1 / 2 / 3+: 21.8% / 47.3% / 21.8% / 9.1%; count 1+ 78.2%, 2+ 30.9%; wins when counting 48.8%
+  fired a game: brace 2.25, brace@centre1 2.25, cgrab 0.36, counter 0.04, in_Brace 4.31, knockdown 1.76
+  zones (N): marker |0| 100.0%, |1| 0.0%, |2| 0.0%; type mix back S 0.0% / T 0.0% / A 0.0% (0); centre S 33.8% / T 33.3% / A 32.9% (18204); press S 0.0% / T 0.0% / A 0.0% (0); Strike swing press − back 0.0 pts
+  zones: cards removed by the track 0.00 a game (cashes 0.00, splats 0.00 a game); games the track decided (the loser survives without the last clash's track removal) 0.0%; buffs live in meter: Pressure 0.0% of 0.00 clash-players a game, Guard 0.0% of 4.31 clash-players a game, Grip 0.0% of 0.00 clash-players a game
+  fighters side A:
+    cashers 0.68 a game, Links 0 / 1 / 2 / 3: 8.5% / 38.3% / 43.2% / 10.0% (2+ 53.2%), win 33.4%; Links discarded by cashers 1.06 a game; Flurry 0.91 a game (avg Links 1.53) v cashers 0.68; Backstab 2.60 a game, loaded 44.2%; Link plays 6.80 a game, no payoff in hand 13.1%
+    when knocked down (1.59 a game) plays Throw 40.4% / Armour 54.1% / typeless Strike 5.5%
+    costed cards paid fully from meter: Spinning Edge 65.8% of 1.07, Enrage 90.6% of 1.46; cards removed paying from hand 0.50 a game
+  fighters side B:
+    Knockdowns 1.76 a game; wins 70.1% of Knockdown clashes (1.59 a game); Command Grab in 24.3% of them, A paid from hand 62.1%; Piledriver 0.09 a game, avg count 1.18
+    costed cards paid fully from meter: Iron Charge 63.6% of 2.08, Giant Swing 39.6% of 1.20, Command Grab 69.2% of 2.18, Lariat 64.1% of 1.44; cards removed paying from hand 2.77 a game

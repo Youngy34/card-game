@@ -1,0 +1,18 @@
+sound (grappler) v sound (grappler_plain_bodysplash): sound wins 53.0% (±4.0), draws 0.0%, rounds 14.1, 600 games; plays Strike/Throw/Armour — A 32% / 36% / 32%, B 31% / 35% / 34%
+  Supers a game A 0.98, B 0.98; costed A 6.05, B 6.08; swing (5+) 10.1%; set-ups a game A 0.00 (used 0.00), B 0.00 (used 0.00); games with a reshuffle 100%
+  comebacks (behind on cards left after round 6, then won) 25.7% of 553; hands missing a type at the reveal 38.6%; swing by cards removed (one clash removes 5+ / 4+ from a player) 6.9% / 18.5%
+  buff cards in meter: 2.59 clashes, spent 29.9% / pushed 53.3% / end 16.7% (1824); every card: 1.97 clashes, spent 40.0% / pushed 41.3% / end 18.7%
+  by card: Body Splash 2.4/23.5%sp, Command Grab 1.5/59.3%sp, Block 1.8/45.8%sp, Suplex 1.6/56.1%sp, Lariat 2.4/20.0%sp, Thick Skin 2.6/29.9%sp, Iron Charge 1.7/42.3%sp, Giant Swing 1.4/50.3%sp, Piledriver 1.7/50.0%sp
+  marks paid from hand 2.38 a player a game; Super held and ready from meter 34.9% of 4217 hand-rounds; Supers paid in full from meter 55.7% of 1175
+  Piledriver: 0.11 plays a player a game; count 0 / 1 / 2 / 3+: 10.6% / 37.9% / 26.5% / 25.0%; count 1+ 89.4%, 2+ 51.5%; wins when counting 50.8%
+  fired a game: brace 4.18, brace@centre1 4.18, cgrab 0.56, counter 0.10, in_Brace 7.69, knockdown 3.81
+  zones (N): marker |0| 100.0%, |1| 0.0%, |2| 0.0%; type mix back S 0.0% / T 0.0% / A 0.0% (0); centre S 31.3% / T 35.5% / A 33.1% (16946); press S 0.0% / T 0.0% / A 0.0% (0); Strike swing press − back 0.0 pts
+  zones: cards removed by the track 0.00 a game (cashes 0.00, splats 0.00 a game); games the track decided (the loser survives without the last clash's track removal) 0.0%; buffs live in meter: Pressure 0.0% of 0.00 clash-players a game, Guard 0.0% of 7.69 clash-players a game, Grip 0.0% of 0.00 clash-players a game
+  fighters side A:
+    Knockdowns 1.98 a game; wins 61.7% of Knockdown clashes (1.83 a game); Command Grab in 18.2% of them, A paid from hand 63.5%; Piledriver 0.10 a game, avg count 1.69
+    when knocked down (1.71 a game) plays Throw 44.2% / Armour 54.9% / typeless Strike 1.0%
+    costed cards paid fully from meter: Lariat 58.7% of 1.89, Command Grab 61.6% of 2.03, Iron Charge 69.2% of 1.15, Giant Swing 59.0% of 0.98; cards removed paying from hand 2.39 a game
+  fighters side B:
+    Knockdowns 1.83 a game; wins 65.3% of Knockdown clashes (1.71 a game); Command Grab in 21.0% of them, A paid from hand 63.3%; Piledriver 0.12 a game, avg count 1.64
+    when knocked down (1.83 a game) plays Throw 39.3% / Armour 60.3% / typeless Strike 0.5%
+    costed cards paid fully from meter: Giant Swing 52.5% of 0.98, Iron Charge 71.5% of 1.23, Command Grab 63.2% of 1.98, Lariat 59.9% of 1.89; cards removed paying from hand 2.36 a game

@@ -1,0 +1,15 @@
+sound (combo) v sound (combo_plain_spinningedge): sound wins 43.2% (±4.0), draws 0.0%, rounds 17.8, 600 games; plays Strike/Throw/Armour — A 35% / 28% / 37%, B 34% / 30% / 36%
+  Supers a game A 1.59, B 0.00; costed A 2.92, B 1.24; swing (5+) 4.5%; set-ups a game A 0.00 (used 0.00), B 0.00 (used 0.00); games with a reshuffle 100%
+  comebacks (behind on cards left after round 6, then won) 32.0% of 544; hands missing a type at the reveal 43.2%; swing by cards removed (one clash removes 5+ / 4+ from a player) 2.2% / 11.3%
+  buff cards in meter: NaN clashes, spent NaN% / pushed NaN% / end NaN% (0); every card: 2.27 clashes, spent 24.4% / pushed 60.1% / end 15.5%
+  by card: Backstab 2.5/13.3%sp, Block 2.5/14.1%sp, Acrobatics 2.3/26.8%sp, Quick Slash 2.1/37.6%sp, Divebomb 2.3/23.8%sp, Spinning Edge 1.6/39.2%sp, Enrage 2.1/24.8%sp, Uppercut 2.6/13.6%sp, Flurry 2.0/37.0%sp, Big Swing 1.9/40.5%sp
+  marks paid from hand 0.59 a player a game; Super held and ready from meter 37.6% of 2089 hand-rounds; Supers paid in full from meter 44.5% of 953
+  fired a game: speedFlip 0.12
+  zones (N): marker |0| 100.0%, |1| 0.0%, |2| 0.0%; type mix back S 0.0% / T 0.0% / A 0.0% (0); centre S 34.4% / T 29.1% / A 36.5% (21388); press S 0.0% / T 0.0% / A 0.0% (0); Strike swing press − back 0.0 pts
+  zones: cards removed by the track 0.00 a game (cashes 0.00, splats 0.00 a game); games the track decided (the loser survives without the last clash's track removal) 0.0%; buffs live in meter: Pressure 0.0% of 0.00 clash-players a game, Guard 0.0% of 0.00 clash-players a game, Grip 0.0% of 0.00 clash-players a game
+  fighters side A:
+    cashers 0.73 a game, Links 0 / 1 / 2 / 3: 4.8% / 29.1% / 53.1% / 13.0% (2+ 66.1%), win 35.5%; Links discarded by cashers 1.27 a game; Flurry 0.47 a game (avg Links 1.48) v cashers 0.73; Backstab 2.98 a game, loaded 40.7%; Link plays 7.53 a game, no payoff in hand 15.3%
+    costed cards paid fully from meter: Spinning Edge 44.5% of 1.59, Enrage 95.1% of 1.33; cards removed paying from hand 1.11 a game
+  fighters side B:
+    cashers 0.77 a game, Links 0 / 1 / 2 / 3: 6.7% / 28.3% / 58.5% / 6.5% (2+ 65.0%), win 40.0%; Links discarded by cashers 1.26 a game; Flurry 0.44 a game (avg Links 1.49) v cashers 0.77; Backstab 3.35 a game, loaded 43.7%; Link plays 7.42 a game, no payoff in hand 14.5%
+    costed cards paid fully from meter: Enrage 94.5% of 1.24; cards removed paying from hand 0.07 a game
