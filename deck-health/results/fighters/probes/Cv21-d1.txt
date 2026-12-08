@@ -1,0 +1,17 @@
+sound (combo_d1) v sound (v21c_30): sound wins 33.7% (±3.8), draws 0.0%, rounds 16.5, 600 games; plays Strike/Throw/Armour — A 41% / 32% / 28%, B 31% / 31% / 39%
+  Supers a game A 1.51, B 2.13; costed A 2.75, B 5.24; swing (5+) 6.0%; set-ups a game A 0.00 (used 0.00), B 0.00 (used 0.00); games with a reshuffle 100%
+  comebacks (behind on cards left after round 6, then won) 28.4% of 563; hands missing a type at the reveal 36.7%; swing by cards removed (one clash removes 5+ / 4+ from a player) 2.9% / 17.9%
+  buff cards in meter: 2.73 clashes, spent 30.5% / pushed 53.6% / end 15.9% (2522); every card: 1.97 clashes, spent 41.4% / pushed 43.0% / end 15.6%
+  by card: Quick Slash 1.9/45.5%sp, Backstab 2.2/30.9%sp, Acrobatics 2.2/34.4%sp, Divebomb 2.0/33.0%sp, Block 2.1/34.3%sp, Bulwark 1.8/50.1%sp, Spinning Edge 1.7/33.9%sp, Brace 2.9/28.6%sp, Clinch 2.5/36.5%sp, Jab 2.7/26.3%sp, Haymaker 1.7/54.0%sp, Counter 1.5/56.3%sp, Enrage 1.8/37.3%sp, Hip Toss 1.8/54.5%sp, Parry 1.7/54.5%sp, Command Grab 1.5/58.4%sp, Rush 1.6/54.6%sp, Unstoppable 1.8/35.2%sp, Giant Swing 1.6/42.1%sp, Straight 1.7/54.5%sp, Flurry 1.6/55.5%sp, Rising Fury 1.6/50.0%sp, Suplex 1.8/50.6%sp, Uppercut 2.2/28.9%sp, Shove 1.8/53.9%sp, Snap Kick 1.7/55.3%sp, Big Swing 1.6/47.4%sp
+  marks paid from hand 1.31 a player a game; Super held and ready from meter 21.8% of 10459 hand-rounds; Supers paid in full from meter 43.7% of 2180
+  Rush: 0.43 plays a player a game; count 0 / 1 / 2 / 3+: 27.9% / 56.7% / 15.4% / 0.0%; count 1+ 72.1%, 2+ 15.4%; wins when counting 39.2%
+  Counter: 0.63 plays a player a game; count 0 / 1 / 2 / 3+: 25.1% / 53.0% / 21.9% / 0.0%; count 1+ 74.9%, 2+ 21.9%; wins when counting 46.8%
+  Command Grab: 0.49 plays a player a game; count 0 / 1 / 2 / 3+: 43.2% / 43.4% / 13.3% / 0.0%; count 1+ 56.8%, 2+ 13.3%; wins when counting 44.9%
+  fired a game: brace 2.14, brace@centre1 2.14, cgrab 0.25, clinch@centre1 0.41, clinchCash 0.41, counter 0.44, in_Brace 4.08, in_Clinch 3.43, in_Pressure 3.65, live_Clinch 3.43, pressure 1.80, pressure@centre1 1.80, rush 0.24, speedFlip 0.11
+  zones (N): marker |0| 100.0%, |1| 0.0%, |2| 0.0%; type mix back S 0.0% / T 0.0% / A 0.0% (0); centre S 35.7% / T 31.1% / A 33.2% (19804); press S 0.0% / T 0.0% / A 0.0% (0); Strike swing press − back 0.0 pts
+  zones: cards removed by the track 0.41 a game (cashes 0.41, splats 0.00 a game); games the track decided (the loser survives without the last clash's track removal) 0.8%; buffs live in meter: Pressure 0.0% of 3.65 clash-players a game, Guard 0.0% of 4.08 clash-players a game, Grip 100.0% of 3.43 clash-players a game
+  fighters side A:
+    cashers 0.57 a game, Links 0 / 1 / 2 / 3: 4.4% / 26.4% / 52.2% / 17.0% (2+ 69.2%), win 35.5%; Links discarded by cashers 1.03 a game; Flurry 0.64 a game (avg Links 1.58) v cashers 0.57; Backstab 2.91 a game, loaded 53.6%; Link plays 7.83 a game, no payoff in hand 11.9%
+    costed cards paid fully from meter: Enrage 92.6% of 1.25, Spinning Edge 55.7% of 1.51; cards removed paying from hand 0.81 a game
+  fighters side B:
+    costed cards paid fully from meter: none; cards removed paying from hand 1.81 a game

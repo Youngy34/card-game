@@ -213,6 +213,13 @@ wdDecks.combo = { fx: COMBO_CARDS };
 wdDecks.grappler = { fx: GRAPPLER_CARDS };
 for (const [deck, cards] of [['combo', COMBO_CARDS], ['grappler', GRAPPLER_CARDS]])
   for (const c of cards) if (c[4] || c[6]) wdDecks[`${deck}_plain_${slug(c[0])}`] = { fx: cards, plain: [c[0]] };
+// Probes (7 Dec, after the main runs): grappler_nokd — no Knockdown on any card (diagnostic); combo_d1 — brief dial
+// Uppercut x3, Big Swing x1; combo_d2 — brief dial: the light Link cards (Quick Slash, Acrobatics) +2 hit at speed 3.
+wdDecks.grappler_nokd = { fx: GRAPPLER_CARDS.map((c) => (c[6] && c[6].kd ? [...c.slice(0, 6), { ...c[6], kd: false }] : c)) };
+wdDecks.combo_d1 = { fx: COMBO_CARDS.map((c) => (c[0] === 'Uppercut' ? [...c.slice(0, 5), 3, c[6]] : c[0] === 'Big Swing' ? [...c.slice(0, 5), 1, c[6]] : c)) };
+wdDecks.combo_d2 = { fx: COMBO_CARDS.map((c) => (c[0] === 'Quick Slash' || c[0] === 'Acrobatics' ? [c[0], c[1], 3, 2, ...c.slice(4)] : c)) };
+// combo_d3 — calibration only (not a proposal): every +1 Combo card at +2 (Quick Slash, Flurry, Big Swing, Acrobatics, Uppercut).
+wdDecks.combo_d3 = { fx: COMBO_CARDS.map((c) => (c[3] === 1 ? [c[0], c[1], c[2], 2, ...c.slice(4)] : c)) };
 export const linksIn = (meter) => meter.filter((c) => c.link && !c.plain).length;
 export const isPayoff = (c) => !c.plain && (c.pay === 'flurry' || c.pay === 'cash' || c.pay === 'backstab');
 // The fighter hit bonus on a winning card: links = Links in the winner's meter after costs; down = the loser is knocked down.
