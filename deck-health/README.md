@@ -368,3 +368,19 @@ Mark's rule: the zone is read from the marker before the reveal. In the middle (
     - Games are 1.6–1.8 rounds shorter; use 27 cards.
     - Matchup 47–51%.
 - Write-up: project doc `claude/deck-health track zones test (30 Nov).md`.
+
+## Combo and Grappler fighters (7–8 Dec 2026) — `--zb N --deck combo|grappler [--fa X --fb Y]`
+
+Brief: `claude/deck-health fighters - Combo and Grappler sim brief (7 Dec).md`. Predictions (committed first): `PREDICTIONS-combo-grappler.md`. Full write-up: `results/fighters/REPORT.md` (also `claude/deck-health fighters test (8 Dec).md` in the project).
+
+New rules (engine): typeless Strikes while knocked down; Knockdown marker (no re-knockdown of a downed player; clears after one clash); Links counted after costs; Flurry, cashers (Big Swing, Uppercut; discard your Links win or lose), Backstab, Body Splash, Piledriver (count 'B'); Thick Skin = Guard (internal 'Brace'). Bots: `+nolinks`, `+nokd`, `+kdvX`, `+alwayscash`, `+kdgrab`.
+
+| Measure | Bar | Result |
+|---|---|---|
+| Combo v Grappler | 42–58% | **Combo 28.3%** |
+| v test deck `v21c_30` | 45–55% | Combo **33.2%**, Grappler 55.0% |
+| Length | 12–16 | Combo mirror **17.6**, Grappler 14.2, CvG 15.2 |
+| Random / Thumb v exploiter | ≤18 / ≤27 | mirrors 13.7 / **28.3** (Combo), 11.5 / 21.8 (Grappler) |
+| Ignore the mechanic | 5+ | Links 5.0 (mirror), **2.7** (v Grappler); Knockdown 11.0, 10.3 |
+| Per card | +0 to +8 | **Thick Skin +8.0 / +13.5**; Piledriver dead (0.1 plays a game) |
+| Probe: every +1 Combo card at +2 (calibration) | — | Combo 45.0% v Grappler, 49.3% v test |
